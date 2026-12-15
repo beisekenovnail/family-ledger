@@ -1,0 +1,121 @@
+// Categories: key is the English name stored in the data; zh is the Chinese label.
+// Order follows the original app.
+export const EXPENSE = [
+  ['Eating out', '外出就餐', '🍗', '#ffe3e3'],
+  ['Supermarket food', '超市食品', '🛒', '#dde7f3'],
+  ['Transportation', '交通', '🚙', '#d6ecff'],
+  ['Housing', '住房', '🏡', '#ffe3e8'],
+  ['communication', '通讯', '📞', '#d8f5e3'],
+  ['Clothing', '服装', '👕', '#d9f1fb'],
+  ['Drinks', '饮品', '🍷', '#dceeff'],
+  ['accessories', '配饰', '💎', '#ffe2d9'],
+  ['Medical', '医疗', '🩺', '#fff1cc'],
+  ['Social spending', '社交', '☕', '#d6ecff'],
+  ['family Gift', '家人礼物', '🎀', '#ffe2dc'],
+  ['Education', '教育', '📝', '#daf5e3'],
+  ['Shopping', '购物', '🛍️', '#ffe6d6'],
+  ['Daily necessity', '日用品', '🧴', '#eee3ff'],
+  ['cosmetic', '化妆品', '💆‍♀️', '#ffe0dc'],
+  ['Gift', '礼物', '🎁', '#d9f1fb'],
+  ['Hotel', '酒店', '🏖️', '#fff1cc'],
+  ['Flights travel', '机票旅行', '✈️', '#d6ecff'],
+  ['snack', '零食', '🍬', '#fff1cc'],
+  ['Post', '邮寄', '📮', '#e3e6ef'],
+  ['Gym', '健身', '🏋️', '#d9f1fb'],
+  ['Service Fee', '服务费', '🧾', '#e3e6ef'],
+  ['Marriage', '婚姻', '💑', '#ffe2d9'],
+  ['Utilities', '水电费', '💡', '#d6ecff'],
+  ['Entertainment', '娱乐', '🎮', '#ffdcdc'],
+  ['Printing/Scan', '打印/扫描', '🖨️', '#daf5e3'],
+  ['subscription', '订阅', '🔁', '#eef0d8'],
+  ['Credit card', '信用卡', '💳', '#daf5e3'],
+  ['Tickets', '门票', '🎟️', '#d6f7ea'],
+  ['Work (Science)', '工作(科研)', '🔬', '#d6ecff'],
+  ['Gift for friends', '朋友礼物', '🎁', '#d9f1fb'],
+  ['to baby wife', '给老婆宝宝', '💝', '#ffe0e6'],
+  ['For Home', '家居', '🛋️', '#d9f1fb'],
+  ['On the trip', '旅途中', '🧳', '#ffe6d6'],
+  ['To baby husband', '给老公宝宝', '💙', '#e2e6ff'],
+  ['Chinese Магазин', '中国超市', '🥬', '#daf5e3'],
+  ['Insurance', '保险', '🛡️', '#fff1cc'],
+  ['Costco', 'Costco', '🏬', '#ffe2d9'],
+  ['TAX', '税', '📋', '#daf5e3'],
+  ['Kazakhstan wedding (all spending)', '哈萨克斯坦婚礼', '👰', '#ffe0e6'],
+  ['Uzbekistan and Turkey', '乌兹别克斯坦和土耳其', '🕌', '#ffe0e6'],
+  ['self development', '自我提升', '🎵', '#ffe0e6'],
+  ['electronic devices', '电子设备', '📱', '#d6ecff'],
+  ['charity', '慈善', '🤲', '#d6f7ea'],
+];
+
+export const INCOME = [
+  ['Salary', '工资', '💼', '#d8f5e3'],
+  ['TAX', '退税', '📈', '#ffe2d9'],
+  ['part time', '兼职', '🧮', '#d6ecff'],
+  ['bonus', '奖金', '💰', '#fff1cc'],
+  ['Red pocket', '红包', '🧧', '#ffe0dc'],
+  ['WT parents', 'WT 父母', '❤️', '#e3e6ef'],
+  ['Nail parents', 'Nail 父母', '❤️', '#e3e6ef'],
+  ['Grandparents', '祖父母', '🐷', '#d6ecff'],
+  ['scholarship', '奖学金', '🎓', '#fff1cc'],
+  ['Rent', '房租', '🏠', '#d8f5e3'],
+  ['Sell', '出售', '👜', '#d6f7ea'],
+  ['Other', '其他', '✨', '#eee3ff'],
+  ['Marriage', '婚姻', '💒', '#ffe2d9'],
+  ['From wife', '来自老婆', '💗', '#ffe0e6'],
+  ['From husband', '来自老公', '💚', '#d8f5e3'],
+];
+
+
+// Russian and Kazakh names: key -> [ru, kk]
+const RU_KK = {
+  expense: {
+    'Eating out': ['Кафе и рестораны', 'Кафе мен мейрамхана'], 'Supermarket food': ['Продукты', 'Азық-түлік'],
+    Transportation: ['Транспорт', 'Көлік'], Housing: ['Жильё', 'Тұрғын үй'], communication: ['Связь', 'Байланыс'],
+    Clothing: ['Одежда', 'Киім'], Drinks: ['Напитки', 'Сусындар'], accessories: ['Аксессуары', 'Аксессуарлар'],
+    Medical: ['Медицина', 'Медицина'], 'Social spending': ['Встречи', 'Кездесулер'], 'family Gift': ['Подарки семье', 'Отбасына сыйлық'],
+    Education: ['Образование', 'Білім'], Shopping: ['Покупки', 'Сауда'], 'Daily necessity': ['Бытовое', 'Тұрмыстық заттар'],
+    cosmetic: ['Косметика', 'Косметика'], Gift: ['Подарки', 'Сыйлықтар'], Hotel: ['Отель', 'Қонақ үй'],
+    'Flights travel': ['Авиабилеты', 'Әуе билеттері'], snack: ['Сладости', 'Тәттілер'], Post: ['Почта', 'Пошта'],
+    Gym: ['Спортзал', 'Спортзал'], 'Service Fee': ['Комиссии', 'Қызмет ақысы'], Marriage: ['Свадьба', 'Үйлену'],
+    Utilities: ['Коммуналка', 'Коммуналдық төлем'], Entertainment: ['Развлечения', 'Ойын-сауық'], 'Printing/Scan': ['Печать/скан', 'Басып шығару'],
+    subscription: ['Подписки', 'Жазылымдар'], 'Credit card': ['Кредитка', 'Несие картасы'], Tickets: ['Билеты', 'Билеттер'],
+    'Work (Science)': ['Работа (наука)', 'Жұмыс (ғылым)'], 'Gift for friends': ['Подарки друзьям', 'Достарға сыйлық'],
+    'to baby wife': ['Для жены', 'Әйеліме'], 'For Home': ['Для дома', 'Үйге'], 'On the trip': ['В поездке', 'Сапарда'],
+    'To baby husband': ['Для мужа', 'Күйеуіме'], 'Chinese Магазин': ['Китайский магазин', 'Қытай дүкені'],
+    Insurance: ['Страховка', 'Сақтандыру'], Costco: ['Costco', 'Costco'], TAX: ['Налоги', 'Салық'],
+    'Kazakhstan wedding (all spending)': ['Свадьба в Казахстане', 'Қазақстандағы той'], 'Uzbekistan and Turkey': ['Узбекистан и Турция', 'Өзбекстан мен Түркия'],
+    'self development': ['Саморазвитие', 'Өзін-өзі дамыту'], 'electronic devices': ['Электроника', 'Электроника'], charity: ['Благотворительность', 'Қайырымдылық'],
+  },
+  income: {
+    Salary: ['Зарплата', 'Жалақы'], TAX: ['Возврат налога', 'Салық қайтару'], 'part time': ['Подработка', 'Қосымша жұмыс'],
+    bonus: ['Бонус', 'Бонус'], 'Red pocket': ['Красный конверт', 'Қызыл конверт'], 'WT parents': ['Родители WT', 'WT ата-анасы'],
+    'Nail parents': ['Родители Nail', 'Nail ата-анасы'], Grandparents: ['Бабушка и дедушка', 'Ата-әже'], scholarship: ['Стипендия', 'Шәкіртақы'],
+    Rent: ['Аренда', 'Жалдау'], Sell: ['Продажа', 'Сату'], Other: ['Другое', 'Басқа'], Marriage: ['Свадьба', 'Үйлену'],
+    'From wife': ['От жены', 'Әйелімнен'], 'From husband': ['От мужа', 'Күйеуімнен'],
+  },
+};
+const toObj = (type) => ([key, zh, emoji, bg]) => {
+  const [ru, kk] = RU_KK[type][key] || [];
+  return { key, en: key, zh, ru, kk, emoji, bg };
+};
+export const CATS = { expense: EXPENSE.map(toObj('expense')), income: INCOME.map(toObj('income')) };
+
+// Colors for charts (one per slice, "Other" is grey).
+export const CHART_COLORS = ['#8b80f0', '#f26d6d', '#4fc3d9', '#ffc23d', '#9ccc3d', '#ff8a3d', '#2ec27e', '#4a8af4'];
+
+// Pastel circle colors offered when adding or editing a category.
+export const SWATCHES = ['#ffe3e3', '#ffe2d9', '#ffe6d6', '#fff1cc', '#eef0d8', '#daf5e3', '#d6f7ea', '#d9f1fb', '#d6ecff', '#e2e6ff', '#eee3ff', '#ffe0e6', '#e3e6ef'];
+export const EMOJIS = '🍗🍜🍣🍕🍔☕🧋🍷🍺🛒🥬🍎🚙🚕🚌🚇⛽🅿️✈️🏨🏖️🧳🏡🛋️💡💧🔥📞📱💻👕👟👜💎💄💆‍♀️🩺💊🦷🏋️⚽🎮🎬🎟️🎵📚📝🎓🖨️🎁🎀💐🧧💑💍👶🐶🐱🧸🛍️🧴🧺🧹🔧🚗🛡️🧾💳🏦📋📮🔁🤲❤️💼💰📈🧮🏠✨💗💚'.match(/\p{Extended_Pictographic}(️|‍\p{Extended_Pictographic}️?)*/gu);
+
+// Categories can be renamed, reordered, added and removed; the edited lists live in the
+// shared setting "categories". The key never changes, so old bills keep their category.
+export function catList(type, settings, { all = false } = {}) {
+  const saved = settings?.categories?.[type];
+  const list = Array.isArray(saved) && saved.length ? saved.map((c) => ({ ...CATS[type].find((d) => d.key === c.key), ...c })) : CATS[type];
+  return all ? list : list.filter((c) => !c.hidden);
+}
+
+export function findCat(type, key, settings) {
+  const hit = catList(type, settings, { all: true }).find((c) => c.key === key) || CATS[type]?.find((c) => c.key === key);
+  return hit || { key, en: key, zh: key, emoji: (key || '?').slice(0, 2), bg: '#eee3ff', initials: true };
+}

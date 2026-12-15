@@ -1,0 +1,399 @@
+// Interface texts in English, 中文, Русский and Қазақша.
+export const LANGS = [
+  ['en', 'English'],
+  ['zh', '中文'],
+  ['ru', 'Русский'],
+  ['kk', 'Қазақша'],
+];
+
+const STRINGS = {
+  en: {
+    appName: 'Family Daily Use',
+    bills: 'Bills', stats: 'Stats', budget: 'Budget', me: 'Me', together: 'Together',
+    expense: 'Expense', income: 'Income', balance: 'Balance', avgPerDay: 'Avg. per day', total: 'Total',
+    addAnother: 'Add another', done: 'Done', delete: 'Delete', cancel: 'Cancel', save: 'Save', edit: 'Edit', add: 'Add',
+    note: 'Note', today: 'Today', yesterday: 'Yesterday', image: 'Photo', time: 'Time', date: 'Date',
+    allTime: 'All time', thisMonth: 'This month', lastMonth: 'Last month', thisYear: 'This year', lastYear: 'Last year',
+    month: 'Month', year: 'Year', custom: 'Custom', from: 'From', to: 'To', range: 'Period',
+    search: 'Search', searchHint: 'Date, category, note, tag, amount…', noBills: 'No bills yet', noResults: 'Nothing found',
+    found: 'found', showMore: 'Show more', filters: 'Filters', clear: 'Clear', minAmount: 'Min US$', maxAmount: 'Max US$',
+    anyCategory: 'Any category', allTypes: 'Income & expense', searchTips: 'Tip: “2026-11”, “Dec 5”, “coffee”, “>100”',
+    expenseTrend: 'Expense trend', incomeTrend: 'Income trend', balanceTrend: 'Balance trend',
+    distribution: 'Distribution', other: 'Other', exp: 'Exp', inc: 'Inc', bal: 'Bal', vsPrev: 'vs previous',
+    whoPaid: 'Who paid', share: 'share', settle: '50/50 split', even: 'Even — nobody owes',
+    min: 'Smallest', max: 'Largest', bills_count: 'bills', records: 'records',
+    login: 'Login', password: 'Password', confirmPassword: 'Repeat password', signIn: 'Sign in',
+    createPassword: 'Create password', firstTime: 'First time here? Create your password',
+    haveAccount: 'Already have a password? Sign in', choose: 'Who are you?',
+    pwShort: 'Password must be at least 6 characters', pwMismatch: 'Passwords do not match',
+    wrongPw: 'Wrong login or password', welcome: 'Welcome',
+    signOut: 'Sign out', language: 'Language', changePassword: 'Change password', newPassword: 'New password', passwordChanged: 'Password changed',
+    sync: 'Sync', synced: 'Synced', syncNow: 'Sync now', pending: 'waiting to upload',
+    offline: 'Offline — saved on this phone, will upload later', localMode: 'Test mode: data stays in this browser', cloudMode: 'Cloud sync is on',
+    exportJson: 'Download full backup (JSON)', importData: 'Restore from backup (JSON)',
+    importHint: 'Choose seed.json (or a backup), then optionally the receipt photos.',
+    chooseJson: 'Choose JSON file', chooseImages: 'Choose receipt photos', importing: 'Importing…', imported: 'Imported',
+    excelIO: 'Excel import & export', importExcel: 'Import from Excel', chooseExcel: 'Choose Excel file',
+    importExcelHint: 'Use a file exported from this app, edited or not. Rows with an ID update the same bill, rows without an ID are added, and bills that are already there are not added twice. Nothing is ever deleted.',
+    xlNew: 'New', xlUpdated: 'Changed', xlSame: 'Already there', xlBad: 'Skipped (unreadable)',
+    xlApply: 'Apply', xlDone: 'Done: {a} added, {u} updated', xlNothing: 'Nothing to change — everything is already there.',
+    tagName: 'Tag name', deleteConfirm: 'Delete this bill? You can restore it from “Recently deleted”.',
+    saved: 'Saved', deleted: 'Deleted', enterAmount: 'Enter an amount', pickCategory: 'Pick a category',
+    exclude: 'Don’t count in stats', excluded: 'Not counted',
+    installHint: 'On iPhone: Safari → Share → Add to Home Screen',
+    spent: 'Spent', left: 'Left', of: 'of', setBudget: 'Set budget', editBudget: 'Edit budget', monthlyBudget: 'Monthly budget',
+    overBudget: 'Over budget by', canSpendDay: 'You can spend {x} a day', daysLeft: '{n} days left',
+    categoryBudgets: 'Category budgets', noBudget: 'No budget yet',
+    noBudgetHint: 'Set a monthly limit for the two of you, for each person, or for single categories.',
+    budgetFor: 'Budget for', budgetTotal: 'Monthly limit, US$', budgetCatsHint: 'Limits for categories (optional), US$', noLimit: 'No limit',
+    settings: 'Settings', recurring: 'Recurring bills', categories: 'Categories', exportTitle: 'Export: Excel, PDF',
+    appearance: 'Appearance', security: 'Passcode lock', features: 'Features', syncBackup: 'Sync & backup',
+    currency: 'Currency', ratesTitle: 'Exchange rates', ratesUpdated: 'Updated', update: 'Update',
+    ratesNote: 'Charts and totals are always in US dollars. Rates update automatically.',
+    theme: 'Theme', themeAuto: 'Auto', themeLight: 'Light', themeDark: 'Dark', defaultCurrency: 'Currency for new bills',
+    pinOn: 'Passcode is on', pinOff: 'Passcode is off', setPin: 'Set passcode', removePin: 'Turn off passcode',
+    enterPin: 'Enter passcode', newPin: 'New 4-digit passcode', repeatPin: 'Repeat passcode', wrongPin: 'Wrong passcode',
+    forgotPin: 'Forgot? Sign in with password', pinSet: 'Passcode is set',
+    pinHint: 'Asked on this phone when the app opens and after 1 minute in the background.',
+    featAI: 'AI assistant ✨', featCalendar: 'Calendar in Bills', featSplit: '“Who paid” and 50/50 in Stats',
+    featuresHint: 'Hide what you don’t use. Nothing is deleted.',
+    addRecurring: 'New recurring bill', editRecurring: 'Recurring bill', frequency: 'Repeats',
+    monthly: 'Every month', weekly: 'Every week', yearly: 'Every year', startDate: 'First date',
+    paused: 'Paused', pause: 'Pause', resume: 'Resume', nextOn: 'Next',
+    noRecurring: 'Rent, subscriptions, salary… Add them once and they will be added automatically on the date.',
+    recurringAdded: 'Recurring bills added', deleteRule: 'Delete this rule? Bills already added stay.',
+    addCategory: 'New category', editCategory: 'Edit category', catNameLabel: 'Name', nameEn: 'English', nameZh: '中文',
+    nameRu: 'Русский', nameKk: 'Қазақша', icon: 'Icon', color: 'Color', removed: 'Removed', removeCat: 'Remove category',
+    removeCatConfirm: 'Remove this category from the list? Old bills keep it, and you can bring it back.',
+    resetCats: 'Reset to original list', resetConfirm: 'Restore the original categories? Your own categories will be hidden.',
+    catHint: 'Tap a category to rename it or change its icon. Arrows change the order.', restoreCat: 'Bring back',
+    editCats: 'Edit',
+    excel: 'Excel', pdf: 'PDF', csv: 'CSV', report: 'Report', byCategory: 'By category', byMember: 'By person',
+    transactions: 'Bills', preparing: 'Preparing…', category: 'Category', amount: 'Amount', member: 'Person',
+    tagCol: 'Tag', type: 'Type', original: 'Original',
+    duplicate: 'Copy', calendar: 'Calendar', list: 'List', trash: 'Recently deleted', restore: 'Restore', trashEmpty: 'Empty',
+    on: 'On', off: 'Off',
+    data: 'Data', account: 'Account', paidBy: 'Who',
+    ai: 'AI', aiTitle: 'AI assistant',
+    aiPlaceholder: 'e.g. “coffee $5 and taxi $20 yesterday”, or paste / attach a screenshot of a receipt or bank statement',
+    aiAddShot: 'Screenshot', aiAsk: 'Ask AI', aiThinking: 'AI is reading…',
+    aiSafe: 'AI asks before every change. Nothing is saved, changed or deleted until you tick it and confirm. Deleted bills go to “Recently deleted”, and every AI action can be undone.',
+    planHint: 'Plan the month: enter the income you expect, put some aside, and share the rest between categories.', planIncome: 'Expected income', planSavings: 'Put aside (savings)', planAllocated: 'Planned for categories', planFree: 'Not planned yet', planOverBy: 'Planned {x} more than the income', planApply: 'Use this plan', everyMonth: 'Every month', onlyMonth: 'Only {m}', fromLastMonth: 'Last month: {x}', plan: 'Plan', planVsActual: 'Plan vs actual', incomeGot: 'Income received', savedAmt: 'Saved', useCatSum: '= sum of categories', planned: 'planned',
+    aiHistory: 'AI history', undo: 'Undo', undone: 'Undone', aiApply: 'Apply selected', aiApplied: 'Applied', aiNoHistory: 'No AI actions yet', aiBigBatch: 'This changes {n} bills. Continue?',
+    aiAdd: 'Add selected', aiDup: 'Possible duplicate — already in the ledger?', aiNone: 'Nothing to add',
+    aiLocal: 'AI works when cloud sync is on.', aiAdded: 'Added',
+  },
+  zh: {
+    appName: '家庭日常账本',
+    bills: '账单', stats: '统计', budget: '预算', me: '我的', together: '一起',
+    expense: '支出', income: '收入', balance: '结余', avgPerDay: '日均', total: '合计',
+    addAnother: '再记一笔', done: '完成', delete: '删除', cancel: '取消', save: '保存', edit: '编辑', add: '添加',
+    note: '备注', today: '今天', yesterday: '昨天', image: '图片', time: '时间', date: '日期',
+    allTime: '全部', thisMonth: '本月', lastMonth: '上月', thisYear: '今年', lastYear: '去年',
+    month: '月', year: '年', custom: '自定义', from: '从', to: '到', range: '时间范围',
+    search: '搜索', searchHint: '日期、类别、备注、标签、金额…', noBills: '暂无账单', noResults: '没有找到',
+    found: '条结果', showMore: '显示更多', filters: '筛选', clear: '清除', minAmount: '最低 US$', maxAmount: '最高 US$',
+    anyCategory: '全部类别', allTypes: '收入和支出', searchTips: '例如：“2026-11”、“12月5日”、“咖啡”、“>100”',
+    expenseTrend: '支出趋势', incomeTrend: '收入趋势', balanceTrend: '结余趋势',
+    distribution: '分布', other: '其他', exp: '支出', inc: '收入', bal: '结余', vsPrev: '较上期',
+    whoPaid: '谁付的钱', share: '占比', settle: 'AA 结算', even: '持平，无需转账',
+    min: '最小', max: '最大', bills_count: '笔', records: '条记录',
+    login: '账号', password: '密码', confirmPassword: '再次输入密码', signIn: '登录',
+    createPassword: '创建密码', firstTime: '第一次使用？创建密码', haveAccount: '已有密码？登录', choose: '你是谁？',
+    pwShort: '密码至少 6 位', pwMismatch: '两次密码不一致', wrongPw: '账号或密码错误', welcome: '欢迎',
+    signOut: '退出登录', language: '语言', changePassword: '修改密码', newPassword: '新密码', passwordChanged: '密码已修改',
+    sync: '同步', synced: '已同步', syncNow: '立即同步', pending: '等待上传',
+    offline: '离线 — 已保存在手机上，稍后上传', localMode: '测试模式：数据只保存在此浏览器', cloudMode: '云同步已开启',
+    exportJson: '下载完整备份 (JSON)', importData: '从备份恢复 (JSON)', importHint: '选择 seed.json（或备份），然后可选择票据照片。',
+    chooseJson: '选择 JSON 文件', chooseImages: '选择票据照片', importing: '正在导入…', imported: '已导入',
+    excelIO: 'Excel 导入和导出', importExcel: '从 Excel 导入', chooseExcel: '选择 Excel 文件',
+    importExcelHint: '使用从本应用导出的文件（可以修改）。有 ID 的行会更新同一笔账单，没有 ID 的行会新增，已有的账单不会重复添加。不会删除任何数据。',
+    xlNew: '新增', xlUpdated: '有修改', xlSame: '已存在', xlBad: '跳过（无法读取）',
+    xlApply: '应用', xlDone: '完成：新增 {a}，更新 {u}', xlNothing: '没有需要修改的内容 — 都已存在。',
+    tagName: '标签名称', deleteConfirm: '删除这笔账单？可以在“最近删除”中恢复。',
+    saved: '已保存', deleted: '已删除', enterAmount: '请输入金额', pickCategory: '请选择类别',
+    exclude: '不计入统计', excluded: '不计入',
+    installHint: 'iPhone：Safari → 分享 → 添加到主屏幕',
+    spent: '已花', left: '剩余', of: '/', setBudget: '设置预算', editBudget: '编辑预算', monthlyBudget: '每月预算',
+    overBudget: '超出预算', canSpendDay: '每天还可以花 {x}', daysLeft: '还剩 {n} 天',
+    categoryBudgets: '分类预算', noBudget: '还没有预算', noBudgetHint: '可以为两个人一起、每个人或单个类别设置每月上限。',
+    budgetFor: '预算对象', budgetTotal: '每月上限 US$', budgetCatsHint: '类别上限（可选）US$', noLimit: '不限',
+    settings: '设置', recurring: '周期账单', categories: '类别', exportTitle: '导出：Excel、PDF',
+    appearance: '外观', security: '密码锁', features: '功能', syncBackup: '同步与备份',
+    currency: '货币', ratesTitle: '汇率', ratesUpdated: '更新于', update: '更新', ratesNote: '图表和合计始终以美元计算，汇率自动更新。',
+    theme: '主题', themeAuto: '自动', themeLight: '浅色', themeDark: '深色', defaultCurrency: '新账单默认货币',
+    pinOn: '密码锁已开启', pinOff: '密码锁已关闭', setPin: '设置密码锁', removePin: '关闭密码锁',
+    enterPin: '输入密码', newPin: '新的 4 位密码', repeatPin: '再次输入', wrongPin: '密码错误',
+    forgotPin: '忘记了？用账号密码登录', pinSet: '密码锁已设置', pinHint: '在这部手机上打开应用时以及后台超过 1 分钟后需要输入。',
+    featAI: 'AI 助手 ✨', featCalendar: '账单日历', featSplit: '统计中的“谁付的钱”和 AA',
+    featuresHint: '隐藏不用的功能，不会删除任何数据。',
+    addRecurring: '新周期账单', editRecurring: '周期账单', frequency: '重复', monthly: '每月', weekly: '每周', yearly: '每年',
+    startDate: '首次日期', paused: '已暂停', pause: '暂停', resume: '继续', nextOn: '下次',
+    noRecurring: '房租、订阅、工资… 添加一次，到日期会自动记账。', recurringAdded: '已自动添加周期账单',
+    deleteRule: '删除这个规则？已记的账单会保留。',
+    addCategory: '新类别', editCategory: '编辑类别', catNameLabel: '名称', nameEn: 'English', nameZh: '中文', nameRu: 'Русский', nameKk: 'Қазақша',
+    icon: '图标', color: '颜色', removed: '已删除', removeCat: '删除类别',
+    removeCatConfirm: '从列表中删除这个类别？旧账单会保留它，之后也可以恢复。',
+    resetCats: '恢复默认类别', resetConfirm: '恢复原来的类别？你添加的类别会被隐藏。',
+    catHint: '点击类别可以重命名或更换图标，箭头可以调整顺序。', restoreCat: '恢复', editCats: '编辑',
+    excel: 'Excel', pdf: 'PDF', csv: 'CSV', report: '报表', byCategory: '按类别', byMember: '按成员',
+    transactions: '账单', preparing: '正在生成…', category: '类别', amount: '金额', member: '成员', tagCol: '标签', type: '类型', original: '原币种',
+    duplicate: '复制', calendar: '日历', list: '列表', trash: '最近删除', restore: '恢复', trashEmpty: '空',
+    on: '开', off: '关',
+    data: '数据', account: '账户', paidBy: '谁',
+    ai: 'AI', aiTitle: 'AI 助手',
+    aiPlaceholder: '例如“昨天咖啡 $5、打车 $20”，或粘贴/添加小票、银行账单截图',
+    aiAddShot: '截图', aiAsk: '问 AI', aiThinking: 'AI 正在识别…',
+    aiSafe: 'AI 每次修改前都会询问。只有勾选并确认后才会保存、修改或删除。删除的账单会进入“最近删除”，AI 的每个操作都可以撤销。',
+    planHint: '规划本月：填写预计收入，留出存款，再把剩下的分配到各个类别。', planIncome: '预计收入', planSavings: '存起来（储蓄）', planAllocated: '已分配到类别', planFree: '尚未分配', planOverBy: '分配超出收入 {x}', planApply: '适用于', everyMonth: '每个月', onlyMonth: '仅 {m}', fromLastMonth: '上个月：{x}', plan: '计划', planVsActual: '计划与实际', incomeGot: '已收到收入', savedAmt: '已存下', useCatSum: '= 类别合计', planned: '计划',
+    aiHistory: 'AI 操作记录', undo: '撤销', undone: '已撤销', aiApply: '应用所选', aiApplied: '已应用', aiNoHistory: '还没有 AI 操作', aiBigBatch: '这会修改 {n} 笔账单。继续吗？',
+    aiAdd: '添加所选', aiDup: '可能重复 — 账本里已有？', aiNone: '没有可添加的', aiLocal: '开启云同步后可使用 AI。', aiAdded: '已添加',
+  },
+  ru: {
+    appName: 'Семейный бюджет',
+    bills: 'Записи', stats: 'Статистика', budget: 'Бюджет', me: 'Я', together: 'Вместе',
+    expense: 'Расход', income: 'Доход', balance: 'Баланс', avgPerDay: 'В среднем в день', total: 'Итого',
+    addAnother: 'Ещё одну', done: 'Готово', delete: 'Удалить', cancel: 'Отмена', save: 'Сохранить', edit: 'Изменить', add: 'Добавить',
+    note: 'Заметка', today: 'Сегодня', yesterday: 'Вчера', image: 'Фото', time: 'Время', date: 'Дата',
+    allTime: 'Всё время', thisMonth: 'Этот месяц', lastMonth: 'Прошлый месяц', thisYear: 'Этот год', lastYear: 'Прошлый год',
+    month: 'Месяц', year: 'Год', custom: 'Период', from: 'С', to: 'По', range: 'Период',
+    search: 'Поиск', searchHint: 'Дата, категория, заметка, тег, сумма…', noBills: 'Записей пока нет', noResults: 'Ничего не найдено',
+    found: 'найдено', showMore: 'Показать ещё', filters: 'Фильтры', clear: 'Сбросить', minAmount: 'От US$', maxAmount: 'До US$',
+    anyCategory: 'Все категории', allTypes: 'Доходы и расходы', searchTips: 'Например: «2026-11», «5 декабря», «кофе», «>100»',
+    expenseTrend: 'Расходы', incomeTrend: 'Доходы', balanceTrend: 'Баланс',
+    distribution: 'по категориям', other: 'Другое', exp: 'Расх.', inc: 'Дох.', bal: 'Бал.', vsPrev: 'к прошлому периоду',
+    whoPaid: 'Кто платил', share: 'доля', settle: 'Поровну 50/50', even: 'Поровну — никто не должен',
+    min: 'Самая маленькая', max: 'Самая большая', bills_count: 'зап.', records: 'записей',
+    login: 'Логин', password: 'Пароль', confirmPassword: 'Повторите пароль', signIn: 'Войти',
+    createPassword: 'Создать пароль', firstTime: 'Впервые? Создайте пароль', haveAccount: 'Уже есть пароль? Войти', choose: 'Кто вы?',
+    pwShort: 'Пароль — минимум 6 символов', pwMismatch: 'Пароли не совпадают', wrongPw: 'Неверный логин или пароль', welcome: 'Привет',
+    signOut: 'Выйти', language: 'Язык', changePassword: 'Сменить пароль', newPassword: 'Новый пароль', passwordChanged: 'Пароль изменён',
+    sync: 'Синхронизация', synced: 'Синхронизировано', syncNow: 'Синхронизировать', pending: 'ждут отправки',
+    offline: 'Нет сети — сохранено на телефоне, отправится позже', localMode: 'Тестовый режим: данные только в этом браузере', cloudMode: 'Облачная синхронизация включена',
+    exportJson: 'Скачать полную копию (JSON)', importData: 'Восстановить из копии (JSON)',
+    importHint: 'Выберите seed.json (или копию), затем при желании фото чеков.',
+    chooseJson: 'Выбрать JSON', chooseImages: 'Выбрать фото чеков', importing: 'Импорт…', imported: 'Импортировано',
+    excelIO: 'Импорт и экспорт Excel', importExcel: 'Импорт из Excel', chooseExcel: 'Выбрать файл Excel',
+    importExcelHint: 'Используйте файл, выгруженный из приложения (можно с правками). Строки с ID обновляют ту же запись, строки без ID добавляются, а то, что уже есть, не дублируется. Ничего не удаляется.',
+    xlNew: 'Новые', xlUpdated: 'Изменённые', xlSame: 'Уже есть', xlBad: 'Пропущены (не читаются)',
+    xlApply: 'Применить', xlDone: 'Готово: добавлено {a}, обновлено {u}', xlNothing: 'Нечего менять — всё уже есть.',
+    tagName: 'Название тега', deleteConfirm: 'Удалить запись? Её можно вернуть из «Недавно удалённых».',
+    saved: 'Сохранено', deleted: 'Удалено', enterAmount: 'Введите сумму', pickCategory: 'Выберите категорию',
+    exclude: 'Не учитывать в статистике', excluded: 'Не учитывается',
+    installHint: 'На iPhone: Safari → Поделиться → На экран «Домой»',
+    spent: 'Потрачено', left: 'Осталось', of: 'из', setBudget: 'Задать бюджет', editBudget: 'Изменить бюджет', monthlyBudget: 'Бюджет на месяц',
+    overBudget: 'Перерасход', canSpendDay: 'Можно тратить {x} в день', daysLeft: 'осталось дней: {n}',
+    categoryBudgets: 'Бюджет по категориям', noBudget: 'Бюджет не задан',
+    noBudgetHint: 'Задайте лимит на месяц для вас двоих, для каждого или для отдельных категорий.',
+    budgetFor: 'Бюджет для', budgetTotal: 'Лимит на месяц, US$', budgetCatsHint: 'Лимиты по категориям (необязательно), US$', noLimit: 'Без лимита',
+    settings: 'Настройки', recurring: 'Регулярные платежи', categories: 'Категории', exportTitle: 'Экспорт: Excel, PDF',
+    appearance: 'Оформление', security: 'Код-пароль', features: 'Функции', syncBackup: 'Синхронизация и копии',
+    currency: 'Валюта', ratesTitle: 'Курсы валют', ratesUpdated: 'Обновлено', update: 'Обновить',
+    ratesNote: 'Графики и итоги всегда в долларах США. Курсы обновляются сами.',
+    theme: 'Тема', themeAuto: 'Авто', themeLight: 'Светлая', themeDark: 'Тёмная', defaultCurrency: 'Валюта новых записей',
+    pinOn: 'Код-пароль включён', pinOff: 'Код-пароль выключен', setPin: 'Задать код-пароль', removePin: 'Выключить код-пароль',
+    enterPin: 'Введите код', newPin: 'Новый код из 4 цифр', repeatPin: 'Повторите код', wrongPin: 'Неверный код',
+    forgotPin: 'Забыли? Войти по паролю', pinSet: 'Код-пароль задан',
+    pinHint: 'Спрашивается на этом телефоне при открытии и после минуты в фоне.',
+    featAI: 'ИИ-помощник ✨', featCalendar: 'Календарь в записях', featSplit: '«Кто платил» и 50/50 в статистике',
+    featuresHint: 'Скройте то, чем не пользуетесь. Данные не удаляются.',
+    addRecurring: 'Новый регулярный платёж', editRecurring: 'Регулярный платёж', frequency: 'Повтор',
+    monthly: 'Каждый месяц', weekly: 'Каждую неделю', yearly: 'Каждый год', startDate: 'Первая дата',
+    paused: 'На паузе', pause: 'Пауза', resume: 'Продолжить', nextOn: 'Следующий',
+    noRecurring: 'Аренда, подписки, зарплата… Добавьте один раз — в нужный день запись появится сама.',
+    recurringAdded: 'Добавлены регулярные платежи', deleteRule: 'Удалить это правило? Уже добавленные записи останутся.',
+    addCategory: 'Новая категория', editCategory: 'Категория', catNameLabel: 'Название', nameEn: 'English', nameZh: '中文',
+    nameRu: 'Русский', nameKk: 'Қазақша', icon: 'Иконка', color: 'Цвет', removed: 'Удалённые', removeCat: 'Удалить категорию',
+    removeCatConfirm: 'Убрать категорию из списка? Старые записи сохранят её, и её можно вернуть.',
+    resetCats: 'Вернуть исходный список', resetConfirm: 'Вернуть исходные категории? Ваши новые категории будут скрыты.',
+    catHint: 'Нажмите на категорию, чтобы переименовать или сменить иконку. Стрелки меняют порядок.', restoreCat: 'Вернуть',
+    editCats: 'Изменить',
+    excel: 'Excel', pdf: 'PDF', csv: 'CSV', report: 'Отчёт', byCategory: 'По категориям', byMember: 'По людям',
+    transactions: 'Записи', preparing: 'Готовлю…', category: 'Категория', amount: 'Сумма', member: 'Кто',
+    tagCol: 'Тег', type: 'Тип', original: 'В валюте',
+    duplicate: 'Копия', calendar: 'Календарь', list: 'Список', trash: 'Недавно удалённые', restore: 'Вернуть', trashEmpty: 'Пусто',
+    on: 'Вкл.', off: 'Выкл.',
+    data: 'Данные', account: 'Аккаунт', paidBy: 'Кто',
+    ai: 'ИИ', aiTitle: 'ИИ-помощник',
+    aiPlaceholder: 'Например: «вчера кофе $5 и такси $20» или вставьте скриншот чека / выписки',
+    aiAddShot: 'Скриншот', aiAsk: 'Спросить ИИ', aiThinking: 'ИИ читает…',
+    aiSafe: 'ИИ спрашивает перед каждым изменением. Ничего не сохраняется, не меняется и не удаляется, пока вы не отметите и не подтвердите. Удалённое попадает в «Недавно удалённые», а любое действие ИИ можно отменить.',
+    planHint: 'Спланируйте месяц: укажите ожидаемый доход, сколько отложить, и распределите остальное по категориям.', planIncome: 'Ожидаемый доход', planSavings: 'Отложить (накопления)', planAllocated: 'Распределено по категориям', planFree: 'Ещё не распределено', planOverBy: 'Распределено на {x} больше дохода', planApply: 'План действует', everyMonth: 'Каждый месяц', onlyMonth: 'Только {m}', fromLastMonth: 'В прошлом месяце: {x}', plan: 'План', planVsActual: 'План и факт', incomeGot: 'Получено дохода', savedAmt: 'Отложено', useCatSum: '= сумма категорий', planned: 'план',
+    aiHistory: 'История ИИ', undo: 'Отменить', undone: 'Отменено', aiApply: 'Применить выбранное', aiApplied: 'Применено', aiNoHistory: 'ИИ ещё ничего не делал', aiBigBatch: 'Будет изменено записей: {n}. Продолжить?',
+    aiAdd: 'Добавить выбранные', aiDup: 'Возможно, дубликат — уже есть в записях?', aiNone: 'Нечего добавить',
+    aiLocal: 'ИИ работает при включённой облачной синхронизации.', aiAdded: 'Добавлено',
+  },
+  kk: {
+    appName: 'Отбасы бюджеті',
+    bills: 'Жазбалар', stats: 'Статистика', budget: 'Бюджет', me: 'Мен', together: 'Бірге',
+    expense: 'Шығыс', income: 'Кіріс', balance: 'Қалдық', avgPerDay: 'Күніне орташа', total: 'Барлығы',
+    addAnother: 'Тағы біреу', done: 'Дайын', delete: 'Жою', cancel: 'Болдырмау', save: 'Сақтау', edit: 'Өзгерту', add: 'Қосу',
+    note: 'Ескертпе', today: 'Бүгін', yesterday: 'Кеше', image: 'Фото', time: 'Уақыт', date: 'Күні',
+    allTime: 'Барлық уақыт', thisMonth: 'Осы ай', lastMonth: 'Өткен ай', thisYear: 'Осы жыл', lastYear: 'Өткен жыл',
+    month: 'Ай', year: 'Жыл', custom: 'Кезең', from: 'Бастап', to: 'Дейін', range: 'Кезең',
+    search: 'Іздеу', searchHint: 'Күні, санат, ескертпе, тег, сома…', noBills: 'Әзірге жазба жоқ', noResults: 'Ештеңе табылмады',
+    found: 'табылды', showMore: 'Тағы көрсету', filters: 'Сүзгілер', clear: 'Тазарту', minAmount: 'Ең аз US$', maxAmount: 'Ең көп US$',
+    anyCategory: 'Барлық санат', allTypes: 'Кіріс пен шығыс', searchTips: 'Мысалы: «2026-11», «5 желтоқсан», «кофе», «>100»',
+    expenseTrend: 'Шығыстар', incomeTrend: 'Кірістер', balanceTrend: 'Қалдық',
+    distribution: 'санаттар бойынша', other: 'Басқа', exp: 'Шығ.', inc: 'Кір.', bal: 'Қалд.', vsPrev: 'өткен кезеңмен',
+    whoPaid: 'Кім төледі', share: 'үлесі', settle: 'Тең бөлу 50/50', even: 'Тең — ешкім қарыз емес',
+    min: 'Ең кіші', max: 'Ең үлкен', bills_count: 'жазба', records: 'жазба',
+    login: 'Логин', password: 'Құпиясөз', confirmPassword: 'Құпиясөзді қайталаңыз', signIn: 'Кіру',
+    createPassword: 'Құпиясөз жасау', firstTime: 'Алғаш рет пе? Құпиясөз жасаңыз', haveAccount: 'Құпиясөз бар ма? Кіру', choose: 'Сіз кімсіз?',
+    pwShort: 'Құпиясөз кемінде 6 таңба', pwMismatch: 'Құпиясөздер сәйкес емес', wrongPw: 'Логин не құпиясөз қате', welcome: 'Сәлем',
+    signOut: 'Шығу', language: 'Тіл', changePassword: 'Құпиясөзді өзгерту', newPassword: 'Жаңа құпиясөз', passwordChanged: 'Құпиясөз өзгертілді',
+    sync: 'Синхрондау', synced: 'Синхрондалды', syncNow: 'Қазір синхрондау', pending: 'жіберуді күтуде',
+    offline: 'Желі жоқ — телефонда сақталды, кейін жіберіледі', localMode: 'Сынақ режимі: деректер тек осы браузерде', cloudMode: 'Бұлтпен синхрондау қосулы',
+    exportJson: 'Толық көшірмені жүктеу (JSON)', importData: 'Көшірмеден қалпына келтіру (JSON)',
+    importHint: 'seed.json (немесе көшірме) таңдаңыз, қаласаңыз чек фотоларын да.',
+    chooseJson: 'JSON таңдау', chooseImages: 'Чек фотоларын таңдау', importing: 'Импорт…', imported: 'Импортталды',
+    excelIO: 'Excel импорт және экспорт', importExcel: 'Excel-ден импорт', chooseExcel: 'Excel файлын таңдау',
+    importExcelHint: 'Қолданбадан жүктелген файлды пайдаланыңыз (өзгертуге болады). ID бар жолдар сол жазбаны жаңартады, ID жоқ жолдар қосылады, бар жазбалар қайталанбайды. Ештеңе жойылмайды.',
+    xlNew: 'Жаңа', xlUpdated: 'Өзгерген', xlSame: 'Бұрыннан бар', xlBad: 'Өткізілді (оқылмайды)',
+    xlApply: 'Қолдану', xlDone: 'Дайын: {a} қосылды, {u} жаңартылды', xlNothing: 'Өзгертетін ештеңе жоқ — бәрі бар.',
+    tagName: 'Тег атауы', deleteConfirm: 'Жазбаны жою керек пе? Оны «Жақында жойылғандардан» қайтаруға болады.',
+    saved: 'Сақталды', deleted: 'Жойылды', enterAmount: 'Соманы енгізіңіз', pickCategory: 'Санатты таңдаңыз',
+    exclude: 'Статистикаға қоспау', excluded: 'Есептелмейді',
+    installHint: 'iPhone: Safari → Бөлісу → «Үй» экранына',
+    spent: 'Жұмсалды', left: 'Қалды', of: '/', setBudget: 'Бюджет орнату', editBudget: 'Бюджетті өзгерту', monthlyBudget: 'Айлық бюджет',
+    overBudget: 'Бюджеттен асты', canSpendDay: 'Күніне {x} жұмсауға болады', daysLeft: '{n} күн қалды',
+    categoryBudgets: 'Санаттар бюджеті', noBudget: 'Бюджет орнатылмаған',
+    noBudgetHint: 'Екеуіңізге, әрқайсыңызға немесе жеке санаттарға айлық шек қойыңыз.',
+    budgetFor: 'Бюджет кімге', budgetTotal: 'Айлық шек, US$', budgetCatsHint: 'Санаттар шегі (міндетті емес), US$', noLimit: 'Шексіз',
+    settings: 'Баптаулар', recurring: 'Тұрақты төлемдер', categories: 'Санаттар', exportTitle: 'Экспорт: Excel, PDF',
+    appearance: 'Безендіру', security: 'Кіру коды', features: 'Мүмкіндіктер', syncBackup: 'Синхрондау және көшірме',
+    currency: 'Валюта', ratesTitle: 'Валюта бағамы', ratesUpdated: 'Жаңартылды', update: 'Жаңарту',
+    ratesNote: 'Графиктер мен қорытындылар әрқашан АҚШ долларымен. Бағам өзі жаңарады.',
+    theme: 'Тақырып', themeAuto: 'Авто', themeLight: 'Ашық', themeDark: 'Қараңғы', defaultCurrency: 'Жаңа жазбалар валютасы',
+    pinOn: 'Кіру коды қосулы', pinOff: 'Кіру коды өшірулі', setPin: 'Кіру кодын орнату', removePin: 'Кіру кодын өшіру',
+    enterPin: 'Кодты енгізіңіз', newPin: 'Жаңа 4 таңбалы код', repeatPin: 'Кодты қайталаңыз', wrongPin: 'Код қате',
+    forgotPin: 'Ұмыттыңыз ба? Құпиясөзбен кіру', pinSet: 'Кіру коды орнатылды',
+    pinHint: 'Осы телефонда қолданба ашылғанда және фонда 1 минуттан кейін сұралады.',
+    featAI: 'ЖИ көмекші ✨', featCalendar: 'Жазбалардағы күнтізбе', featSplit: 'Статистикада «Кім төледі» және 50/50',
+    featuresHint: 'Пайдаланбайтындарын жасырыңыз. Деректер жойылмайды.',
+    addRecurring: 'Жаңа тұрақты төлем', editRecurring: 'Тұрақты төлем', frequency: 'Қайталау',
+    monthly: 'Ай сайын', weekly: 'Апта сайын', yearly: 'Жыл сайын', startDate: 'Бірінші күні',
+    paused: 'Тоқтатылған', pause: 'Тоқтату', resume: 'Жалғастыру', nextOn: 'Келесі',
+    noRecurring: 'Жалдау, жазылымдар, жалақы… Бір рет қосыңыз — күні келгенде жазба өзі қосылады.',
+    recurringAdded: 'Тұрақты төлемдер қосылды', deleteRule: 'Бұл ережені жою керек пе? Қосылған жазбалар қалады.',
+    addCategory: 'Жаңа санат', editCategory: 'Санат', catNameLabel: 'Атауы', nameEn: 'English', nameZh: '中文',
+    nameRu: 'Русский', nameKk: 'Қазақша', icon: 'Белгіше', color: 'Түсі', removed: 'Жойылғандар', removeCat: 'Санатты жою',
+    removeCatConfirm: 'Санатты тізімнен алып тастау керек пе? Ескі жазбаларда ол сақталады, кейін қайтаруға болады.',
+    resetCats: 'Бастапқы тізімді қайтару', resetConfirm: 'Бастапқы санаттарды қайтару керек пе? Сіз қосқандары жасырылады.',
+    catHint: 'Атауын не белгішесін өзгерту үшін санатты басыңыз. Бағыттауыштар ретін өзгертеді.', restoreCat: 'Қайтару',
+    editCats: 'Өзгерту',
+    excel: 'Excel', pdf: 'PDF', csv: 'CSV', report: 'Есеп', byCategory: 'Санаттар бойынша', byMember: 'Адамдар бойынша',
+    transactions: 'Жазбалар', preparing: 'Дайындалуда…', category: 'Санат', amount: 'Сома', member: 'Кім',
+    tagCol: 'Тег', type: 'Түрі', original: 'Валютада',
+    duplicate: 'Көшірме', calendar: 'Күнтізбе', list: 'Тізім', trash: 'Жақында жойылғандар', restore: 'Қайтару', trashEmpty: 'Бос',
+    on: 'Қосулы', off: 'Өшірулі',
+    data: 'Деректер', account: 'Аккаунт', paidBy: 'Кім',
+    ai: 'ЖИ', aiTitle: 'ЖИ көмекші',
+    aiPlaceholder: 'Мысалы: «кеше кофе $5 және такси $20» немесе чек / үзінді скриншотын қойыңыз',
+    aiAddShot: 'Скриншот', aiAsk: 'ЖИ-ден сұрау', aiThinking: 'ЖИ оқып жатыр…',
+    aiSafe: 'ЖИ әр өзгеріс алдында сұрайды. Белгілеп, растамайынша ештеңе сақталмайды, өзгермейді, жойылмайды. Жойылғандар «Жақында жойылғандарға» түседі, ЖИ-дің кез келген әрекетін болдырмауға болады.',
+    planHint: 'Айды жоспарлаңыз: күтілетін табысты жазып, жинақты бөліп, қалғанын санаттарға таратыңыз.', planIncome: 'Күтілетін табыс', planSavings: 'Жинаққа салу', planAllocated: 'Санаттарға бөлінді', planFree: 'Әлі бөлінбеген', planOverBy: 'Табыстан {x} артық бөлінді', planApply: 'Жоспар қолданылады', everyMonth: 'Әр ай', onlyMonth: 'Тек {m}', fromLastMonth: 'Өткен айда: {x}', plan: 'Жоспар', planVsActual: 'Жоспар мен нақты', incomeGot: 'Түскен табыс', savedAmt: 'Жиналды', useCatSum: '= санаттар сомасы', planned: 'жоспар',
+    aiHistory: 'ЖИ тарихы', undo: 'Болдырмау', undone: 'Болдырылмады', aiApply: 'Таңдалғанды қолдану', aiApplied: 'Қолданылды', aiNoHistory: 'ЖИ әлі ештеңе істемеді', aiBigBatch: '{n} жазба өзгереді. Жалғастыру керек пе?',
+    aiAdd: 'Таңдалғандарды қосу', aiDup: 'Қайталануы мүмкін — бұрын жазылған ба?', aiNone: 'Қосатын ештеңе жоқ',
+    aiLocal: 'ЖИ бұлтпен синхрондау қосулы кезде жұмыс істейді.', aiAdded: 'Қосылды',
+  },
+};
+
+const guess = () => {
+  const n = (navigator.language || '').toLowerCase();
+  return n.startsWith('zh') ? 'zh' : n.startsWith('ru') ? 'ru' : n.startsWith('kk') ? 'kk' : 'en';
+};
+let lang = STRINGS[localStorage.getItem('fl_lang')] ? localStorage.getItem('fl_lang') : guess();
+
+const HTML_LANG = { en: 'en', zh: 'zh-Hans', ru: 'ru', kk: 'kk' };
+export const getLang = () => lang;
+export function setLang(l) {
+  lang = STRINGS[l] ? l : 'en';
+  localStorage.setItem('fl_lang', lang);
+  document.documentElement.lang = HTML_LANG[lang];
+}
+export const t = (k, vars) => {
+  let s = STRINGS[lang][k] ?? STRINGS.en[k] ?? k;
+  if (vars) for (const [a, b] of Object.entries(vars)) s = s.replace(`{${a}}`, b);
+  return s;
+};
+export const hasKey = (k) => k in STRINGS.en;
+export const missingKeys = () => Object.fromEntries(['zh', 'ru', 'kk'].map((l) => [l, Object.keys(STRINGS.en).filter((k) => !(k in STRINGS[l]))]));
+export const catName = (c, l = lang) => c[l] || c.en || c.key;
+export const allCatNames = (c) => [c.key, c.en, c.zh, c.ru, c.kk].filter(Boolean).join(' ');
+
+const MONTHS = {
+  en: ['January', 'February', 'March', 'April', 'May', 'June', 'July', 'August', 'September', 'October', 'November', 'December'],
+  ru: ['Январь', 'Февраль', 'Март', 'Апрель', 'Май', 'Июнь', 'Июль', 'Август', 'Сентябрь', 'Октябрь', 'Ноябрь', 'Декабрь'],
+  kk: ['Қаңтар', 'Ақпан', 'Наурыз', 'Сәуір', 'Мамыр', 'Маусым', 'Шілде', 'Тамыз', 'Қыркүйек', 'Қазан', 'Қараша', 'Желтоқсан'],
+};
+const MONTHS_GEN_RU = ['января', 'февраля', 'марта', 'апреля', 'мая', 'июня', 'июля', 'августа', 'сентября', 'октября', 'ноября', 'декабря'];
+const SHORT = {
+  en: ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'],
+  ru: ['янв', 'фев', 'мар', 'апр', 'май', 'июн', 'июл', 'авг', 'сен', 'окт', 'ноя', 'дек'],
+  kk: ['қаң', 'ақп', 'нау', 'сәу', 'мам', 'мау', 'шіл', 'там', 'қыр', 'қаз', 'қар', 'жел'],
+};
+const WD = {
+  en: ['Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat'],
+  zh: ['周日', '周一', '周二', '周三', '周四', '周五', '周六'],
+  ru: ['Вс', 'Пн', 'Вт', 'Ср', 'Чт', 'Пт', 'Сб'],
+  kk: ['Жс', 'Дс', 'Сс', 'Ср', 'Бс', 'Жм', 'Сб'],
+};
+// Weekday names for the calendar header, starting on Monday.
+export const weekHead = () => [1, 2, 3, 4, 5, 6, 0].map((i) => WD[lang][i].replace('周', ''));
+
+export function monthLabel(ym, l = lang) {
+  const [y, m] = ym.split('-').map(Number);
+  if (l === 'zh') return `${y}年${m}月`;
+  return `${MONTHS[l][m - 1]} ${y}`;
+}
+export function dayLabel(ymd, l = lang) {
+  const [y, m, d] = ymd.split('-').map(Number);
+  const wd = WD[l][new Date(y, m - 1, d).getDay()];
+  if (l === 'zh') return `${m}月${d}日 ${wd}`;
+  if (l === 'ru') return `${d} ${MONTHS_GEN_RU[m - 1]} · ${wd}`;
+  if (l === 'kk') return `${d} ${MONTHS.kk[m - 1].toLowerCase()} · ${wd}`;
+  return `${SHORT.en[m - 1]} ${d} · ${wd}`;
+}
+export function shortDate(ymd, l = lang) {
+  const [, m, d] = ymd.split('-').map(Number);
+  if (l === 'zh') return `${m}月${d}日`;
+  if (l === 'en') return `${SHORT.en[m - 1]} ${d}`;
+  return `${d} ${SHORT[l][m - 1]}`;
+}
+export function shortMonth(ym, l = lang) {
+  const m = Number(ym.split('-')[1]);
+  return l === 'zh' ? `${m}月` : SHORT[l][m - 1];
+}
+// Every way a date can be written, so search finds it in any language.
+export function dateWords(ymd) {
+  const m = Number(ymd.slice(5, 7));
+  const d = Number(ymd.slice(8, 10));
+  return [
+    ...['en', 'zh', 'ru', 'kk'].map((l) => `${dayLabel(ymd, l)} ${monthLabel(ymd.slice(0, 7), l)} ${shortDate(ymd, l)}`),
+    `${MONTHS.en[m - 1]} ${d}`, `${d} ${MONTHS_GEN_RU[m - 1]}`, `${d}.${String(m).padStart(2, '0')}`, `${m}/${d}`,
+  ].join(' ');
+}
+
+// "december", "дек", "желтоқсан", "dec" -> 12 (0 when the word is not a month)
+export function monthFromWord(w) {
+  w = String(w || '').toLowerCase();
+  if (w.length < 3) return 0;
+  const lists = [MONTHS.en, MONTHS.ru, MONTHS.kk, MONTHS_GEN_RU];
+  for (const list of lists) {
+    const i = list.findIndex((m) => m.toLowerCase().startsWith(w) || (w.startsWith(m.toLowerCase().slice(0, 3)) && m.toLowerCase().slice(0, 3) === w.slice(0, 3) && w.length <= m.length + 2));
+    if (i >= 0) return i + 1;
+  }
+  return 0;
+}
+// Pull a day+month out of a search query: "13 декабря", "Dec 13", "12月13日", "13 желтоқсан".
+export function parseDayQuery(q) {
+  const p2 = (n) => String(n).padStart(2, '0');
+  let m = q.match(/(\d{1,2})\s*月\s*(\d{1,2})\s*日?/);
+  if (m) return { md: `${p2(m[1])}-${p2(m[2])}`, rest: q.replace(m[0], ' ') };
+  m = q.match(/(?:^|\s)(\d{1,2})\s+([^\s\d.,]+)/);
+  if (m && Number(m[1]) <= 31 && monthFromWord(m[2])) return { md: `${p2(monthFromWord(m[2]))}-${p2(m[1])}`, rest: q.replace(m[0], ' ') };
+  m = q.match(/([^\s\d.,]+)\s+(\d{1,2})(?!\d|\.)/);
+  if (m && Number(m[2]) <= 31 && monthFromWord(m[1])) return { md: `${p2(monthFromWord(m[1]))}-${p2(m[2])}`, rest: q.replace(m[0], ' ') };
+  return { md: null, rest: q };
+}

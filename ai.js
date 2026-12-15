@@ -1,0 +1,460 @@
+// AI chat. Photos/screenshots, questions in any language, new bills, edits and deletions.
+// Safety: the AI itself never writes. Its proposals are shown as cards (new bills, or
+// "before → after" changes, or deletions); only items the user ticks and confirms are applied.
+// Deletion is the app's soft delete (restorable), and every applied AI action is logged with
+// the previous version of each bill so it can be undone. Questions are answered by read-only
+// tools that run here, on the phone's own copy of the data.
+import * as S from './store.js';
+import { t, getLang, catName, allCatNames } from './i18n.js';
+import { CURRENCIES, toUSD } from './rates.js';
+import {
+  state, data, cats, cat, catIcon, esc, money, uuid, nowStr, toast, on, onChangeAct, onInput,
+  openPage, refreshPages, closePage, topPage, mainCur, ICONS, orig,
+} from './util.js';
+
+let chat = null; // { msgs: [{role, content}], view: [...], busy, images }
+
+const blobToDataURL = (blob) =>
+  new Promise((res) => {
+    const r = new FileReader();
+    r.onload = () => res(String(r.result));
+    r.readAsDataURL(blob);
+  });
+
+// ---------- read-only tools, run locally ----------
+const r2 = (n) => Math.round(n * 100) / 100;
+function filterBills(i) {
+  const q = String(i.text || '').toLowerCase();
+  return data().list.filter((x) => {
+    const d = x.date.slice(0, 10);
+    if (i.from && d < i.from) return false;
+    if (i.to && d > i.to) return false;
+    if (i.type && i.type !== 'all' && x.type !== i.type) return false;
+    if (i.member && i.member !== 'all' && x.user !== i.member) return false;
+    if (i.category && x.category !== i.category) return false;
+    if (q && !`${x.note} ${x.tag} ${allCatNames(cat(x.type, x.category))}`.toLowerCase().includes(q)) return false;
+    return true;
+  });
+}
+const billOut = (x) => ({
+  id: x.id, date: x.date, type: x.type, category: x.category, tag: x.tag, note: x.note, member: x.user,
+  amount: x.amount, currency: x.currency, usd: x.amountUSD, ...(x.excluded ? { not_counted: true } : {}),
+});
+
+const TOOLS = {
+  search_bills(i) {
+    const list = filterBills(i);
+    const limit = Math.max(1, Math.min(100, Number(i.limit) || 30));
+    let exp = 0, inc = 0;
+    for (const x of list) if (!x.excluded) x.type === 'expense' ? (exp += x.amountUSD) : (inc += x.amountUSD);
+    return { count: list.length, total_expense_usd: r2(exp), total_income_usd: r2(inc), bills: list.slice(0, limit).map(billOut), more: Math.max(0, list.length - limit) };
+  },
+  summarize(i) {
+    const list = filterBills({ ...i, text: '' }).filter((x) => !x.excluded && x.type === i.type);
+    const key = { category: (x) => x.category, month: (x) => x.date.slice(0, 7), member: (x) => x.user, tag: (x) => x.tag || '(none)', day: (x) => x.date.slice(0, 10) }[i.group_by] || ((x) => x.category);
+    const g = {};
+    for (const x of list) {
+      const k = key(x);
+      (g[k] ||= { key: k, usd: 0, count: 0 }).usd += x.amountUSD;
+      g[k].count++;
+    }
+    const groups = Object.values(g).map((v) => ({ ...v, usd: r2(v.usd) }));
+    groups.sort((a, b) => (i.group_by === 'month' || i.group_by === 'day' ? a.key.localeCompare(b.key) : b.usd - a.usd));
+    return { total_usd: r2(list.reduce((s, x) => s + x.amountUSD, 0)), count: list.length, groups: groups.slice(0, 120) };
+  },
+};
+
+function isDuplicate(dr) {
+  const day = Date.parse(dr.date.slice(0, 10));
+  const usd = toUSD(dr.amount, dr.currency);
+  return data().list.some(
+    (x) =>
+      x.type === dr.type &&
+      (Math.abs(x.amountUSD - usd) < 0.02 || (x.currency === dr.currency && Math.abs(x.amount - dr.amount) < 0.005)) &&
+      Math.abs(Date.parse(x.date.slice(0, 10)) - day) <= 864e5,
+  );
+}
+
+function toDrafts(entries) {
+  const okCur = (c) => (CURRENCIES.includes(c) ? c : 'USD');
+  return (Array.isArray(entries) ? entries : [])
+    .filter((e) => e && typeof e.amount === 'number' && e.amount > 0 && e.amount < 1e9)
+    .slice(0, 100)
+    .map((e) => {
+      const type = e.type === 'income' ? 'income' : 'expense';
+      const valid = cats(type, { all: true }).some((c) => c.key === e.category);
+      const date = /^\d{4}-\d{2}-\d{2}( \d{2}:\d{2})?$/.test(e.date || '') ? (e.date.length === 10 ? e.date + ' 00:00' : e.date) : nowStr();
+      const dr = {
+        type, date, category: valid ? e.category : cats(type)[0].key,
+        tag: String(e.tag || '').slice(0, 60), note: String(e.note || '').slice(0, 200),
+        currency: okCur(e.currency), amount: Math.round(e.amount * 100) / 100,
+        user: S.MEMBERS[e.member] ? e.member : state.me, on: true, saved: false,
+      };
+      dr.dup = isDuplicate(dr);
+      if (dr.dup) dr.on = false; // possible duplicates start unticked
+      return dr;
+    });
+}
+
+// ---------- AI action log (undo) ----------
+const LOG_KEY = (S.CLOUD ? 'fl_' : 'fl_local_') + 'ai_log';
+const readLog = () => {
+  try {
+    return JSON.parse(localStorage.getItem(LOG_KEY)) || [];
+  } catch {
+    return [];
+  }
+};
+const writeLog = (log) => localStorage.setItem(LOG_KEY, JSON.stringify(log.slice(0, 100)));
+// items: [{ before: bill|null, after: bill }]
+function logAction(summary, items) {
+  const entry = { id: uuid(), at: new Date().toISOString(), summary, items, undone: false };
+  writeLog([entry, ...readLog()]);
+  return entry.id;
+}
+export function undoAction(id) {
+  const log = readLog();
+  const e = log.find((x) => x.id === id);
+  if (!e || e.undone) return;
+  for (const it of e.items) {
+    if (it.before) S.save({ ...it.before });
+    else S.remove(it.after.id);
+  }
+  e.undone = true;
+  writeLog(log);
+  toast('↩️ ' + t('undone'));
+}
+
+const FIELD_LABEL = () => ({ type: t('type'), date: t('date'), category: t('category'), tag: t('tagCol'), currency: t('currency'), amount: t('amount'), user: t('member'), note: t('note'), excluded: t('exclude') });
+function toChanges(input) {
+  const out = [];
+  for (const e of (Array.isArray(input?.edits) ? input.edits : []).slice(0, 200)) {
+    const before = S.get(String(e?.id || ''));
+    if (!before || before.deleted || !e.changes || typeof e.changes !== 'object') continue;
+    const c = e.changes;
+    const after = { ...before };
+    if (c.type === 'expense' || c.type === 'income') after.type = c.type;
+    if (typeof c.date === 'string' && /^\d{4}-\d{2}-\d{2}( \d{2}:\d{2})?$/.test(c.date)) after.date = c.date.length === 10 ? `${c.date} ${before.date.slice(11)}` : c.date;
+    if (typeof c.category === 'string' && cats(after.type, { all: true }).some((k) => k.key === c.category)) after.category = c.category;
+    if (typeof c.tag === 'string') after.tag = c.tag.slice(0, 60);
+    if (typeof c.note === 'string') after.note = c.note.slice(0, 300);
+    if (CURRENCIES.includes(c.currency)) after.currency = c.currency;
+    if (typeof c.amount === 'number' && c.amount > 0 && c.amount < 1e9) after.amount = Math.round(c.amount * 100) / 100;
+    if (S.MEMBERS[c.member]) after.user = c.member;
+    if (typeof c.not_counted === 'boolean') after.excluded = c.not_counted;
+    if (after.amount !== before.amount || after.currency !== before.currency) after.amountUSD = toUSD(after.amount, after.currency);
+    const fields = Object.keys(FIELD_LABEL()).filter((f) => after[f] !== before[f]);
+    if (fields.length) out.push({ kind: 'edit', id: before.id, before, after, fields, reason: String(e.reason || '').slice(0, 200), on: true });
+  }
+  for (const d of (Array.isArray(input?.deletes) ? input.deletes : []).slice(0, 200)) {
+    const before = S.get(String(d?.id || ''));
+    if (!before || before.deleted || out.some((x) => x.id === before.id)) continue;
+    out.push({ kind: 'delete', id: before.id, before, after: { ...before, deleted: true }, reason: String(d.reason || '').slice(0, 200), on: true });
+  }
+  return out;
+}
+
+// ---------- conversation ----------
+async function send() {
+  if (chat.busy) return;
+  const text = chat.text.trim();
+  if (!text && !chat.images.length) return;
+  const content = [
+    ...chat.images.map((im) => ({ type: 'image', source: { type: 'base64', media_type: 'image/jpeg', data: im.data } })),
+    ...(text ? [{ type: 'text', text }] : [{ type: 'text', text: '(see the screenshots)' }]),
+  ];
+  chat.view.push({ who: 'me', text, images: chat.images.map((im) => im.preview) });
+  chat.msgs.push({ role: 'user', content });
+  chat.text = '';
+  chat.images = [];
+  chat.busy = true;
+  refreshPages();
+  scrollDown();
+  try {
+    for (let round = 0; round < 6; round++) {
+      const res = await S.askAI({
+        messages: chat.msgs,
+        today: nowStr(),
+        me: state.me,
+        lang: getLang(),
+        mainCurrency: mainCur(),
+        categories: { expense: cats('expense').map((c) => c.key), income: cats('income').map((c) => c.key) },
+        tags: tagHints(),
+      });
+      if (res.error && !res.content?.length) throw new Error(res.error);
+      const blocks = res.content || [];
+      chat.msgs.push({ role: 'assistant', content: blocks });
+      const said = blocks.filter((b) => b.type === 'text').map((b) => b.text).join('\n').trim();
+      const results = [];
+      let drafts = null;
+      let changes = null;
+      for (const b of blocks) {
+        if (b.type !== 'tool_use') continue;
+        let out;
+        try {
+          if (b.name === 'suggest_bills') {
+            drafts = toDrafts(b.input?.entries);
+            out = `Shown ${drafts.length} draft bill(s) to the user. Nothing is saved until they tick them and tap Add.` +
+              (drafts.some((d) => d.dup) ? ` Possible duplicates (unticked): ${drafts.filter((d) => d.dup).length}.` : '');
+          } else if (b.name === 'propose_changes') {
+            changes = toChanges(b.input);
+            out = `Shown ${changes.length} proposed change(s) to the user for confirmation (${changes.filter((c) => c.kind === 'edit').length} edits, ${changes.filter((c) => c.kind === 'delete').length} deletions). Nothing is changed until they confirm; they can undo later.` +
+              (changes.length ? '' : ' None of the ids matched an existing bill.');
+          } else if (TOOLS[b.name]) out = JSON.stringify(TOOLS[b.name](b.input || {}));
+          else out = 'Unknown tool';
+        } catch (e) {
+          out = 'Error: ' + e.message;
+        }
+        results.push({ type: 'tool_result', tool_use_id: b.id, content: out });
+      }
+      if (said || drafts || changes) chat.view.push({ who: 'ai', text: said, drafts, changes });
+      refreshPages();
+      scrollDown();
+      if (res.stop_reason !== 'tool_use' || !results.length) break;
+      chat.msgs.push({ role: 'user', content: results });
+    }
+  } catch (e) {
+    chat.view.push({ who: 'ai', text: '⚠️ ' + (e.message || e), error: true });
+    // drop the unanswered turn so the next message starts clean
+    while (chat.msgs.length && chat.msgs[chat.msgs.length - 1].role === 'user') chat.msgs.pop();
+  } finally {
+    chat.busy = false;
+    refreshPages();
+    scrollDown();
+  }
+}
+
+function tagHints() {
+  const tags = {};
+  for (const [k, freq] of Object.entries(data().tagFreq)) {
+    tags[k] = Object.entries(freq).sort((a, b) => b[1] - a[1]).slice(0, 8).map(([tg]) => tg);
+  }
+  return tags;
+}
+
+const scrollDown = () => requestAnimationFrame(() => {
+  const el = topPage()?.el.querySelector('.ed-scroll');
+  if (el) el.scrollTop = el.scrollHeight;
+});
+
+async function addImages(files) {
+  for (const f of files.slice(0, 6 - chat.images.length)) {
+    try {
+      const url = await blobToDataURL(await S.compressImage(f, 1600));
+      chat.images.push({ data: url.split(',')[1], preview: url });
+    } catch (e) {
+      toast('⚠️ ' + (e.message || e));
+    }
+  }
+  refreshPages();
+}
+
+// ---------- rendering ----------
+function draftCard(dr, vi, i) {
+  const list = cats(dr.type);
+  const c = cat(dr.type, dr.category);
+  const k = `${vi}:${i}`;
+  const sel = (f, opts, cur) =>
+    `<select data-act="aid-field" data-k="${k}" data-f="${f}" ${dr.saved ? 'disabled' : ''}>${opts.map(([v, l]) => `<option value="${esc(v)}" ${v === cur ? 'selected' : ''}>${esc(l)}</option>`).join('')}</select>`;
+  const inp = (f, val, extra = '') => `<input class="d-in" value="${esc(val)}" data-act="aid-field" data-k="${k}" data-f="${f}" ${extra} ${dr.saved ? 'disabled' : ''}>`;
+  return `<div class="draft ${dr.on ? '' : 'off'} ${dr.saved ? 'saved' : ''}">
+    ${dr.saved ? '<span class="check">✓</span>' : `<input type="checkbox" ${dr.on ? 'checked' : ''} data-act="aid-toggle" data-k="${k}">`}
+    ${catIcon(c)}
+    <div class="d-grid">
+      ${sel('category', list.map((x) => [x.key, catName(x)]), dr.category)}
+      ${sel('type', [['expense', t('expense')], ['income', t('income')]], dr.type)}
+      ${inp('amount', dr.amount, 'type="number" step="0.01" inputmode="decimal"')}
+      ${sel('currency', CURRENCIES.map((x) => [x, x]), dr.currency)}
+      ${inp('date', dr.date, 'type="text" class="d-in wide"')}
+      ${sel('user', Object.values(S.MEMBERS).map((p) => [p.id, p.avatar + ' ' + p.name]), dr.user)}
+      ${inp('tag', dr.tag, `placeholder="${t('tagCol')}"`)}
+      <input class="d-in wide" placeholder="${t('note')}" value="${esc(dr.note)}" data-act="aid-field" data-k="${k}" data-f="note" ${dr.saved ? 'disabled' : ''}>
+      ${dr.dup ? `<div class="wide dup">⚠️ ${t('aiDup')}</div>` : ''}
+    </div>
+  </div>`;
+}
+
+function fieldVal(x, f) {
+  if (f === 'category') return catName(cat(x.type, x.category));
+  if (f === 'type') return t(x.type);
+  if (f === 'user') return S.MEMBERS[x.user]?.name || x.user;
+  if (f === 'excluded') return x.excluded ? '✓' : '—';
+  if (f === 'amount') return orig(x.amount, x.currency);
+  return x[f] || '—';
+}
+function changeCard(ch, vi, i) {
+  const x = ch.before;
+  const c = cat(x.type, x.category);
+  const k = `${vi}:${i}`;
+  const L = FIELD_LABEL();
+  return `<div class="draft change ${ch.kind} ${ch.on ? '' : 'off'} ${ch.done ? 'saved' : ''}">
+    ${ch.done ? '<span class="check">✓</span>' : `<input type="checkbox" ${ch.on ? 'checked' : ''} data-act="aic-toggle" data-k="${k}">`}
+    ${catIcon(c)}
+    <div class="mid">
+      <div class="t1"><span class="nm">${esc(catName(c))}</span><b class="ch-amt">${x.type === 'expense' ? '-' : '+'}${orig(x.amount, x.currency)}</b></div>
+      <div class="t2">${x.date} · ${esc(S.MEMBERS[x.user]?.name || '')}${x.note ? ' · ' + esc(x.note) : ''}</div>
+      ${ch.kind === 'delete'
+        ? `<div class="ch-del">🗑 ${t('delete')}</div>`
+        : `<div class="diffs">${ch.fields.map((f) => `<div><span>${L[f]}</span> <s>${esc(fieldVal(ch.before, f))}</s> → <b>${esc(fieldVal(ch.after, f))}</b></div>`).join('')}</div>`}
+      ${ch.reason ? `<div class="t2">💬 ${esc(ch.reason)}</div>` : ''}
+    </div>
+  </div>`;
+}
+
+function undoBtn(id) {
+  const e = readLog().find((x) => x.id === id);
+  if (!e) return '';
+  return e.undone ? `<p class="t2">↩️ ${t('undone')}</p>` : `<div class="applied"><span>✅ ${t('aiApplied')}: ${e.items.length}</span><button class="mini" data-act="ai-undo" data-id="${id}">↩️ ${t('undo')}</button></div>`;
+}
+
+function render() {
+  const intro = `<div class="bubble ai intro">🔒 ${t('aiSafe')}<br><span class="t2">${t('aiPlaceholder')}</span></div>`;
+  const items = chat.view
+    .map((m, vi) => {
+      if (m.who === 'me')
+        return `<div class="bubble me">${m.images?.length ? `<div class="b-imgs">${m.images.map((p) => `<img src="${p}" alt="">`).join('')}</div>` : ''}${esc(m.text)}</div>`;
+      const pending = m.drafts ? m.drafts.filter((d) => d.on && !d.saved).length : 0;
+      return `<div class="bubble ai ${m.error ? 'err' : ''}">${m.text ? esc(m.text).replace(/\n/g, '<br>') : ''}
+        ${m.drafts ? `<div class="drafts">${m.drafts.length ? m.drafts.map((d, i) => draftCard(d, vi, i)).join('') : `<p class="t2">${t('aiNone')}</p>`}</div>
+          ${m.drafts.some((d) => !d.saved) ? `<button class="primary wide-btn" data-act="aid-save" data-v="${vi}" ${pending ? '' : 'disabled'}>${t('aiAdd')} (${pending})</button>` : ''}` : ''}
+        ${m.changes ? `<div class="drafts">${m.changes.map((ch, i) => changeCard(ch, vi, i)).join('')}</div>
+          ${m.changes.some((c) => !c.done) && m.changes.length ? `<button class="primary wide-btn" data-act="aic-apply" data-v="${vi}" ${m.changes.some((c) => c.on && !c.done) ? '' : 'disabled'}>${t('aiApply')} (${m.changes.filter((c) => c.on && !c.done).length})</button>` : ''}` : ''}
+        ${m.logIds?.length ? m.logIds.map((id) => undoBtn(id)).join('') : ''}
+      </div>`;
+    })
+    .join('');
+  return `<div class="chat">${intro}${items}${chat.busy ? `<div class="bubble ai typing"><span class="spinner"></span> ${t('aiThinking')}</div>` : ''}</div>`;
+}
+
+function footer() {
+  if (!S.CLOUD && !window.__mockAI) return `<p class="t2 center">${t('aiLocal')}</p>`;
+  return `${chat.images.length ? `<div class="thumbs small">${chat.images.map((im, i) => `<div class="thumb"><img src="${im.preview}" alt=""><button data-act="aid-rm-img" data-i="${i}">×</button></div>`).join('')}</div>` : ''}
+  <div class="composer">
+    <label class="icon-btn round attach" aria-label="${t('aiAddShot')}">${ICONS.image}<input type="file" accept="image/*" multiple data-act="aid-img" hidden></label>
+    <textarea rows="1" data-act="aid-text" data-focus="aid-text" placeholder="${t('aiAsk')}…">${esc(chat.text)}</textarea>
+    <button class="send" data-act="aid-send" ${chat.busy ? 'disabled' : ''} aria-label="send">↑</button>
+  </div>`;
+}
+
+export function openAI() {
+  if (!chat) chat = { msgs: [], view: [], busy: false, images: [], text: '' };
+  openPage(() => `✨ ${t('aiTitle')}`, render, {
+    footer,
+    action: () => (chat.view.length ? `<button class="link" data-act="aid-new">${t('clear')}</button>` : ''),
+    after: (el) => {
+      const ta = el.querySelector('textarea[data-act="aid-text"]');
+      if (ta) ta.style.height = Math.min(120, ta.scrollHeight) + 'px';
+    },
+  });
+  scrollDown();
+}
+
+const draftOf = (k) => {
+  const [vi, i] = k.split(':').map(Number);
+  return chat.view[vi].drafts[i];
+};
+on('ai', () => openAI());
+on('aid-send', () => send());
+on('aid-new', () => {
+  chat = { msgs: [], view: [], busy: false, images: [], text: '' };
+  refreshPages();
+});
+on('aid-rm-img', (d) => (chat.images.splice(Number(d.i), 1), refreshPages()));
+on('aid-toggle', (d) => {
+  const dr = draftOf(d.k);
+  dr.on = !dr.on;
+  refreshPages();
+});
+on('aid-save', (d) => {
+  const m = chat.view[Number(d.v)];
+  const chosen = m.drafts.filter((x) => x.on && !x.saved && x.amount > 0);
+  const items = [];
+  for (const x of chosen) {
+    const bill = {
+      id: uuid(), type: x.type, date: /^\d{4}-\d{2}-\d{2} \d{2}:\d{2}$/.test(x.date) ? x.date : nowStr(),
+      category: x.category, tag: x.tag || '', currency: x.currency, amount: Math.round(x.amount * 100) / 100,
+      amountUSD: toUSD(x.amount, x.currency), user: x.user, note: x.note || '', excluded: false, reimbursed: false, receipts: [],
+    };
+    S.save(bill);
+    items.push({ before: null, after: bill });
+    x.saved = true;
+  }
+  if (items.length) (m.logIds ||= []).push(logAction(`＋ ${items.length}`, items));
+  toast(`✅ ${t('aiAdded')}: ${chosen.length}`);
+  refreshPages();
+});
+on('aic-toggle', (d) => {
+  const [vi, i] = d.k.split(':').map(Number);
+  const ch = chat.view[vi].changes[i];
+  ch.on = !ch.on;
+  refreshPages();
+});
+on('aic-apply', (d) => {
+  const m = chat.view[Number(d.v)];
+  const chosen = m.changes.filter((c) => c.on && !c.done && S.get(c.id));
+  if (!chosen.length) return;
+  if (chosen.length > 20 && !confirm(t('aiBigBatch', { n: chosen.length }))) return;
+  const items = [];
+  for (const c of chosen) {
+    const before = { ...S.get(c.id) }; // the bill as it is now
+    if (c.kind === 'delete') S.remove(c.id);
+    else S.save({ ...c.after, deleted: false });
+    items.push({ before, after: c.kind === 'delete' ? { ...before, deleted: true } : c.after });
+    c.done = true;
+  }
+  const edits = chosen.filter((c) => c.kind === 'edit').length;
+  (m.logIds ||= []).push(logAction(`✎ ${edits} · 🗑 ${chosen.length - edits}`, items));
+  refreshPages();
+});
+on('ai-undo', (d) => {
+  undoAction(d.id);
+  refreshPages();
+});
+
+// AI history page (Me → AI history): every applied AI action, with Undo.
+export function openAIHistory() {
+  openPage(
+    () => t('aiHistory'),
+    () => {
+      const log = readLog();
+      if (!log.length) return `<div class="empty">🕘<p>${t('aiNoHistory')}</p></div>`;
+      return `<div class="card list">${log
+        .map((e) => `<div class="bill hist ${e.undone ? 'excluded' : ''}"><div class="mid"><div class="t1">✨ ${esc(e.summary)}</div>
+          <div class="t2">${new Date(e.at).toLocaleString()} · ${e.items.slice(0, 3).map((it) => esc(catName(cat((it.after || it.before).type, (it.after || it.before).category)))).join(', ')}${e.items.length > 3 ? '…' : ''}</div></div>
+          ${e.undone ? `<span class="t2">${t('undone')}</span>` : `<button class="mini" data-act="ai-undo" data-id="${e.id}">↩️ ${t('undo')}</button>`}</div>`)
+        .join('')}</div>`;
+    },
+  );
+}
+onChangeAct('aid-img', (el) => addImages([...el.files]));
+onChangeAct('aid-field', (el) => {
+  const dr = draftOf(el.dataset.k);
+  const f = el.dataset.f;
+  dr[f] = f === 'amount' ? parseFloat(el.value) || 0 : el.value;
+  if (f === 'type') dr.category = cats(dr.type)[0].key;
+  if (['type', 'amount', 'currency', 'date'].includes(f)) dr.dup = isDuplicate(dr);
+  refreshPages();
+});
+onInput('aid-text', (el) => {
+  chat.text = el.value;
+  el.style.height = 'auto';
+  el.style.height = Math.min(120, el.scrollHeight) + 'px';
+});
+
+// Paste a screenshot straight into the chat.
+document.addEventListener('paste', (e) => {
+  if (!chat || !topPage()?.el.querySelector('.chat')) return;
+  const files = [...(e.clipboardData?.files || [])].filter((f) => f.type.startsWith('image/'));
+  if (files.length) {
+    e.preventDefault();
+    addImages(files);
+  }
+});
+// Enter sends (Shift+Enter = new line) on a keyboard; on iPhone the ↑ button sends.
+document.addEventListener('keydown', (e) => {
+  if (e.key === 'Enter' && !e.shiftKey && e.target.dataset?.act === 'aid-text' && !/iPhone|iPad|Android/i.test(navigator.userAgent)) {
+    e.preventDefault();
+    send();
+  }
+});
+export { closePage };
