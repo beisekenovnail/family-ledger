@@ -90,6 +90,9 @@ input[type=date].field, input[type=time].field { -webkit-appearance: none; appea
 
 /* ---------- login ---------- */
 body.login { background: linear-gradient(170deg, #efe4fb 0%, #fde8ef 45%, var(--bg) 80%); }
+/* dark theme: a dark login background, so the white title and text stay readable */
+:root[data-theme=dark] body.login { background: linear-gradient(170deg, #2b2346 0%, #2a1d2e 45%, var(--bg) 80%); }
+@media (prefers-color-scheme: dark) { :root:not([data-theme=light]) body.login { background: linear-gradient(170deg, #2b2346 0%, #2a1d2e 45%, var(--bg) 80%); } }
 .login-wrap { max-width: 420px; margin: 0 auto; padding: calc(var(--safe-t) + 50px) 22px 40px; text-align: center; position: relative; }
 .login-lang { position: absolute; right: 16px; top: calc(var(--safe-t) + 12px); }
 .login-icon { width: 108px; height: 108px; border-radius: 25px; box-shadow: 0 12px 30px rgba(124, 108, 242, .25); }

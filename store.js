@@ -74,8 +74,17 @@ async function sha256(text) {
 
 export async function currentMember() {
   if (CLOUD) {
-    const { data } = await sb.auth.getSession();
-    const m = memberOfEmail(data.session?.user?.email);
+    const { data, error } = await sb.auth.getSession();
+    let email = data.session?.user?.email;
+    // A slow or missing connection when the app opens can make the token refresh fail.
+    // The saved sign-in is still there (Supabase keeps it), so stay signed in and refresh later.
+    // Only for a network failure: a rejected token (status 400/401) really means signed out.
+    if (!email && error && (error.name === 'AuthRetryableFetchError' || !error.status)) {
+      try {
+        email = JSON.parse(localStorage.getItem('fl_auth') || 'null')?.user?.email;
+      } catch {}
+    }
+    const m = memberOfEmail(email);
     return MEMBERS[m] ? m : null;
   }
   const m = localStorage.getItem(K.session);
