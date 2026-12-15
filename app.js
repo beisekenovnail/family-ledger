@@ -1,6 +1,6 @@
 import * as S from './store.js';
 import { t, getLang, setLang, LANGS, catName, allCatNames, monthLabel, dayLabel, shortMonth, shortDate, weekHead, dateWords, parseDayQuery } from './i18n.js';
-import { CHART_COLORS } from './categories.js';
+import { CHART_COLORS, groupCats } from './categories.js';
 import { CURRENCIES, toUSD, refreshRates } from './rates.js';
 import {
   $, esc, money, big, num, orig, conv, fromMain, mainCur, SYM, pad, nowStr, today, ymNow, addDays, addMonths, daysInMonth, uuid, short,
@@ -837,12 +837,17 @@ function renderEditor() {
       <button class="link strong" data-act="ed-save">${t('done')}</button>
     </div>
     <div class="ed-scroll">
+      ${groupCats(ed.type, list)
+        .map(
+          (g, gi, all) => `<p class="cat-group">${g.emoji} ${esc(catName(g))}</p>
       <div class="cat-grid">
-        ${list
+        ${g.items
           .map((c) => `<button class="cat ${ed.category === c.key ? 'on' : ''}" data-act="ed-cat" data-key="${esc(c.key)}">${catIcon(c)}<span class="name">${esc(catName(c))}</span></button>`)
           .join('')}
-        <button class="cat" data-act="ed-edit-cats"><span class="ico edit-ico">${ICONS.edit}</span><span class="name">${t('editCats')}</span></button>
-      </div>
+        ${gi === all.length - 1 ? `<button class="cat" data-act="ed-edit-cats"><span class="ico edit-ico">${ICONS.edit}</span><span class="name">${t('editCats')}</span></button>` : ''}
+      </div>`,
+        )
+        .join('')}
       ${
         ed.receipts.length
           ? `<div class="thumbs">${ed.receipts.map((r, i) => `<div class="thumb" data-act="ed-view-img" data-i="${i}"><img data-receipt="${esc(r)}" alt=""><button data-act="ed-rm-img" data-i="${i}">×</button></div>`).join('')}</div>`

@@ -100,6 +100,35 @@ const toObj = (type) => ([key, zh, emoji, bg]) => {
 };
 export const CATS = { expense: EXPENSE.map(toObj('expense')), income: INCOME.map(toObj('income')) };
 
+// Bigger groups for the category picker: [id, emoji, en, zh, ru, kk, keys]. Only for display:
+// bills keep their own category. A category not listed here (a new one) goes to the last group.
+const GROUPS = {
+  expense: [
+    ['food', '🍽️', 'Food', '饮食', 'Еда', 'Тамақ', ['Eating out', 'Supermarket food', 'Chinese Магазин', 'Costco', 'Drinks', 'snack']],
+    ['home', '🏡', 'Home & bills', '家和账单', 'Дом и счета', 'Үй және төлемдер', ['Housing', 'Utilities', 'communication', 'subscription', 'Insurance', 'For Home', 'Daily necessity']],
+    ['travel', '✈️', 'Transport & trips', '交通和旅行', 'Транспорт и поездки', 'Көлік және сапар', ['Transportation', 'Flights travel', 'Hotel', 'On the trip', 'Uzbekistan and Turkey']],
+    ['shop', '🛍️', 'Shopping', '购物', 'Покупки', 'Сауда', ['Shopping', 'Clothing', 'accessories', 'cosmetic', 'electronic devices']],
+    ['health', '🩺', 'Health & growth', '健康和成长', 'Здоровье и развитие', 'Денсаулық және даму', ['Medical', 'Gym', 'Education', 'self development']],
+    ['fun', '🎉', 'Fun & friends', '娱乐和社交', 'Отдых и встречи', 'Демалыс және кездесу', ['Entertainment', 'Tickets', 'Social spending']],
+    ['gifts', '🎁', 'Gifts & family', '礼物和家人', 'Подарки и семья', 'Сыйлық және отбасы', ['Gift', 'family Gift', 'Gift for friends', 'to baby wife', 'To baby husband', 'Marriage', 'Kazakhstan wedding (all spending)', 'charity']],
+    ['money', '💼', 'Work & money', '工作和财务', 'Работа и финансы', 'Жұмыс және қаржы', ['Work (Science)', 'TAX', 'Credit card', 'Service Fee', 'Post', 'Printing/Scan']],
+    ['other', '✨', 'Other', '其他', 'Другое', 'Басқа', []],
+  ],
+  income: [
+    ['work', '💼', 'Work & study', '工作和学习', 'Работа и учёба', 'Жұмыс және оқу', ['Salary', 'part time', 'bonus', 'scholarship']],
+    ['family', '❤️', 'Family', '家人', 'Семья', 'Отбасы', ['WT parents', 'Nail parents', 'Grandparents', 'From wife', 'From husband', 'Red pocket', 'Marriage']],
+    ['other', '✨', 'Other', '其他', 'Другое', 'Басқа', ['TAX', 'Rent', 'Sell', 'Other']],
+  ],
+};
+
+// Splits a category list into the groups above, keeping the list's own order inside each group.
+export function groupCats(type, list) {
+  const groups = (GROUPS[type] || []).map(([id, emoji, en, zh, ru, kk, keys]) => ({ id, emoji, en, zh, ru, kk, keys, items: [] }));
+  if (!groups.length) return [{ id: 'all', emoji: '', en: '', items: list }];
+  for (const c of list) (groups.find((g) => g.keys.includes(c.key)) || groups[groups.length - 1]).items.push(c);
+  return groups.filter((g) => g.items.length);
+}
+
 // Colors for charts (one per slice, "Other" is grey).
 export const CHART_COLORS = ['#8b80f0', '#f26d6d', '#4fc3d9', '#ffc23d', '#9ccc3d', '#ff8a3d', '#2ec27e', '#4a8af4'];
 
