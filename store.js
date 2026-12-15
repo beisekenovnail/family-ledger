@@ -431,7 +431,8 @@ export async function verifySession() {
   if (!CLOUD || !navigator.onLine) return true;
   const { error } = await sb.auth.getUser();
   // status 0 / no status = network problem: keep the sign-in
-  if (error && error.status && [401, 403].includes(error.status)) {
+  // A sign-in the server no longer has comes back as AuthSessionMissingError (400) or 401/403.
+  if (error && (error.name === 'AuthSessionMissingError' || [401, 403].includes(error.status))) {
     await sb.auth.signOut({ scope: 'local' }).catch(() => {});
     sessionLost();
     return false;
