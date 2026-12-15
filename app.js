@@ -878,15 +878,10 @@ function renderEditor() {
       }
       <div class="date-row">
         <button class="chip ${day === today() ? 'on' : ''}" data-act="ed-day" data-v="0">${t('today')}</button>
-        <button class="chip ${day === addDays(today(), -1) ? 'on' : ''}" data-act="ed-day" data-v="-1">${t('yesterday')}</button>
-        <label class="chip picker ${day < addDays(today(), -1) || day > today() ? 'on' : ''}">${ICONS.cal}<span>${shortDate(day)}${day.slice(0, 4) !== today().slice(0, 4) ? ' ' + day.slice(0, 4) : ''}</span><input type="date" value="${day}" data-act="ed-date" aria-label="${t('date')}"></label>
+        <label class="chip picker ${day !== today() ? 'on' : ''}">${ICONS.cal}<span>${shortDate(day)}${day.slice(0, 4) !== today().slice(0, 4) ? ' ' + day.slice(0, 4) : ''}</span><input type="date" value="${day}" data-act="ed-date" aria-label="${t('date')}"></label>
         <label class="chip picker"><span>🕐 ${ed.date.slice(11)}</span><input type="time" value="${ed.date.slice(11)}" data-act="ed-time" aria-label="${t('time')}"></label>
-      </div>
-      <div class="ed-actions">
         <button class="chip" data-act="ed-user"><span class="avatar xs" style="background:${p.bg}">${p.avatar}</span>${p.name}</button>
-        <label class="chip">${ICONS.image}${t('image')}<input type="file" accept="image/*" multiple data-act="ed-img" hidden></label>
-        ${!ed.original && feature('ai') ? `<button class="chip" data-act="ai">✨ AI</button>` : ''}
-        <button class="chip ${ed.excluded ? 'on' : ''}" data-act="ed-excl">${ed.excluded ? '🚫 ' : ''}${t('exclude')}</button>
+        ${ed.excluded ? `<button class="chip on" data-act="ed-excl">🚫 ${t('exclude')}</button>` : ''}
       </div>
       <div class="amount-box">
         <div class="amount-row">

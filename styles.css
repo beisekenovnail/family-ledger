@@ -353,6 +353,9 @@ body.login { background: linear-gradient(170deg, #efe4fb 0%, #fde8ef 45%, var(--
 .chip.picker svg { color: var(--accent); }
 .tag-row, .date-row, .ed-actions { display: flex; gap: 7px; overflow-x: auto; padding: 4px 2px 6px; scrollbar-width: none; }
 .tag-row::-webkit-scrollbar, .date-row::-webkit-scrollbar, .ed-actions::-webkit-scrollbar { display: none; }
+.date-row { gap: 5px; }
+.date-row .chip { padding: 6px 9px; font-size: 13.5px; gap: 4px; }
+.date-row .chip svg { width: 15px; height: 15px; }
 .tag-row .chip { background: var(--accent-soft); color: var(--accent-text); border-color: transparent; padding: 6px 12px; font-size: 13.5px; min-height: 32px; }
 .tag-row .chip.on { background: var(--accent); color: #fff; }
 .tag-row .chip.add { background: var(--card); color: var(--muted); border: 1px dashed var(--muted); }
