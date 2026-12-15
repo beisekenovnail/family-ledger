@@ -146,6 +146,7 @@ function fromDb(r) {
     excluded: !!r.excluded,
     reimbursed: !!r.reimbursed,
     receipts: r.receipts || [],
+    trip: r.trip || '',
     deleted: !!r.deleted,
     updatedAt: r.updated_at,
   };
@@ -166,6 +167,7 @@ function toDb(x) {
     excluded: !!x.excluded,
     reimbursed: !!x.reimbursed,
     receipts: (x.receipts || []).filter((p) => !p.startsWith('data:')),
+    trip: x.trip || '',
     deleted: !!x.deleted,
   };
 }

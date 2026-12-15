@@ -1,6 +1,7 @@
 import * as S from './store.js';
 import { t, getLang, setLang, LANGS, catName, allCatNames, monthLabel, dayLabel, shortMonth, shortDate, weekHead, dateWords, parseDayQuery } from './i18n.js';
 import { CHART_COLORS, groupCats } from './categories.js';
+import { initExtras, budgetAlert, monthSummary, goalsCard, tripsCard, yoyCard, tripFor, tripById } from './extras.js';
 import { CURRENCIES, toUSD, refreshRates } from './rates.js';
 import {
   $, esc, money, big, num, orig, conv, fromMain, mainCur, SYM, pad, nowStr, today, ymNow, addDays, addMonths, daysInMonth, uuid, short,
@@ -90,7 +91,7 @@ function renderLogin(error = '') {
           ${creating ? `<label>${t('confirmPassword')}<input name="pw2" type="password" required minlength="6" autocomplete="new-password"></label>` : ''}
           ${error ? `<div class="error">${esc(error)}</div>` : ''}
           <button class="primary" type="submit">${creating ? t('createPassword') : t('signIn')}</button>
-          <button class="link" type="button" data-act="toggle-login-mode">${creating ? t('haveAccount') : t('firstTime')}</button>
+          ${S.CLOUD ? '' : `<button class="link" type="button" data-act="toggle-login-mode">${creating ? t('haveAccount') : t('firstTime')}</button>`}
         </form>`
           : ''
       }
@@ -305,12 +306,12 @@ function searchPanel() {
     }`;
 }
 
-function summaryCard(items, label) {
+function summaryCard(items, label, plain = false) {
   const tt = totals(items);
   const raw = budgetFor(state.scope, state.month);
   const b = raw && { total: raw.total || Object.values(raw.cats || {}).reduce((s, v) => s + v, 0) };
   let budgetBar = '';
-  if (b?.total && !state.searchOpen && state.billsMode !== 'search') {
+  if (!plain && b?.total && !state.searchOpen && state.billsMode !== 'search') {
     const pct = Math.min(100, (tt.exp / b.total) * 100);
     budgetBar = `<div class="mini-budget" data-act="view" data-v="budget">
       <div class="bar"><span style="width:${pct}%" class="${tt.exp > b.total ? 'over' : ''}"></span></div>
@@ -381,6 +382,7 @@ function viewBills() {
   return `${header(t('bills'), right, monthNav('month', state.month))}
     <div class="content">
       ${summaryCard(items)}
+      ${budgetAlert()}${monthSummary()}
       ${calMode ? calendar(items) : items.length ? groupByDay(items) : `<div class="empty">🧾<p>${t('noBills')}</p><button class="primary" data-act="add">＋ ${t('add')}</button></div>`}
     </div>`;
 }
@@ -662,6 +664,7 @@ function viewStats() {
           : `<div class="empty small">${t('noBills')}</div>`
       }
     </div>
+    ${yoyCard(range, state.statsMode)}
     ${split}
     ${maxE ? `<div class="card list extremes">
       <div class="ex-head">${t('max')}</div>${billRow(maxE, true)}
@@ -716,7 +719,7 @@ function viewBudget() {
   if (!b || (!b.total && !b.income && !Object.keys(b.cats || {}).length)) {
     return `${head}<div class="content"><div class="empty">🎯<p><b>${t('noBudget')}</b></p><p class="t2">${t('noBudgetHint')}</p>
       <button class="primary" data-act="budget-edit">${t('setBudget')}</button></div>
-      ${summaryCard(inScope(data().list).filter((x) => x.date.startsWith(ym)))}</div>`;
+      ${summaryCard(inScope(data().list).filter((x) => x.date.startsWith(ym)))}${goalsCard()}${tripsCard()}</div>`;
   }
   const isNow = ym === ymNow();
   const daysLeft = isNow ? daysInMonth(ym) - Number(today().slice(8)) + 1 : 0;
@@ -765,6 +768,7 @@ function viewBudget() {
   }
   return `${head}<div class="content">${main}${planCard}
     ${catRows ? `<div class="card pad"><h2>${t('categoryBudgets')}</h2><div class="cat-list">${catRows}</div></div>` : ''}
+    ${goalsCard()}${tripsCard()}
   </div>`;
 }
 on('budget-edit', () => openBudgetEditor(state.scope));
@@ -773,6 +777,8 @@ on('cat-month', (d) => {
   const c = cat('expense', d.key);
   openPage(() => `${c.initials ? '' : c.emoji} ${esc(catName(c))} · ${monthLabel(state.month)}`, () => `${summaryCard(items)}${groupByDay(items)}`);
 });
+
+initExtras({ billRow, groupByDay, summaryCard });
 
 // ---------- editor ----------
 let ed = null;
@@ -797,6 +803,7 @@ function openEditor(tx, preset) {
         date: nowStr(), note: '', user: state.scope !== 'all' ? state.scope : me, receipts: [], excluded: false, ...preset,
       };
   ed = { ...base, original: tx || null };
+  if (!tx) ed.trip = tripFor(ed.date.slice(0, 10))?.id || '';
   let el = $('#sheet');
   if (!el) {
     el = document.createElement('div');
@@ -829,6 +836,7 @@ function renderEditor() {
   const list = cats(ed.type);
   if (ed.category && !list.some((c) => c.key === ed.category)) list.push(cat(ed.type, ed.category));
   const groups = pickerGroups(ed.type, list);
+  const tr = (ed.trip && tripById(ed.trip)) || tripFor(ed.date.slice(0, 10));
   if (!groups.some((g) => g.id === ed.group)) {
     const own = ed.category && groups.find((g) => g.id !== 'top' && g.items.some((c) => c.key === ed.category));
     ed.group = (own || groups[0]).id;
@@ -882,6 +890,7 @@ function renderEditor() {
         <label class="chip picker"><span>🕐 ${ed.date.slice(11)}</span><input type="time" value="${ed.date.slice(11)}" data-act="ed-time" aria-label="${t('time')}"></label>
         <button class="chip" data-act="ed-user"><span class="avatar xs" style="background:${p.bg}">${p.avatar}</span>${p.name}</button>
         ${ed.excluded ? `<button class="chip on" data-act="ed-excl">🚫 ${t('exclude')}</button>` : ''}
+        ${tr ? `<button class="chip ${ed.trip === tr.id ? 'on' : ''}" data-act="ed-trip" data-v="${tr.id}">${esc(tr.emoji)} ${esc(tr.name)}</button>` : ''}
       </div>
       <div class="amount-box">
         <div class="amount-row">
@@ -940,7 +949,7 @@ function saveEditor() {
   if (o && o.currency === ed.currency && o.amount === amount) amountUSD = o.amountUSD; // keep the historical rate
   S.save({
     id: ed.id || uuid(), type: ed.type, date: ed.date, category: ed.category, tag: ed.tag, currency: ed.currency,
-    amount, amountUSD, user: ed.user, note: ed.note.trim(), excluded: ed.excluded, reimbursed: o?.reimbursed || false, receipts: ed.receipts,
+    amount, amountUSD, user: ed.user, note: ed.note.trim(), excluded: ed.excluded, reimbursed: o?.reimbursed || false, receipts: ed.receipts, trip: ed.trip || '',
   });
   toast('✓ ' + t('saved'));
   if (!o) state.month = ed.date.slice(0, 7);
@@ -993,6 +1002,10 @@ on('ed-cat', (d) => {
   renderEditor();
 });
 on('ed-edit-cats', () => openCategories(ed.type));
+on('ed-trip', (d) => {
+  ed.trip = ed.trip === d.v ? '' : d.v;
+  renderEditor();
+});
 on('ed-grp', (d) => {
   ed.group = d.v;
   renderEditor();
@@ -1013,11 +1026,13 @@ on('ed-add-tag', () => {
 });
 on('ed-day', (d) => {
   ed.date = `${addDays(today(), Number(d.v))} ${ed.date.slice(11)}`;
+  if (!ed.original) ed.trip = tripFor(ed.date.slice(0, 10))?.id || '';
   renderEditor();
 });
 onChangeAct('ed-date', (el) => {
   if (!el.value) return;
   ed.date = `${el.value} ${ed.date.slice(11)}`;
+  if (!ed.original) ed.trip = tripFor(el.value)?.id || '';
   renderEditor();
 });
 onChangeAct('ed-time', (el) => {

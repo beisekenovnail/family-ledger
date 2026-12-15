@@ -336,8 +336,9 @@ function footer() {
   </div>`;
 }
 
-export function openAI() {
+export function openAI(prefill = '') {
   if (!chat) chat = { msgs: [], view: [], busy: false, images: [], text: '' };
+  if (prefill) chat.text = prefill;
   openPage(() => `✨ ${t('aiTitle')}`, render, {
     footer,
     action: () => (chat.view.length ? `<button class="link" data-act="aid-new">${t('clear')}</button>` : ''),
@@ -375,6 +376,8 @@ on('aid-save', (d) => {
       category: x.category, tag: x.tag || '', currency: x.currency, amount: Math.round(x.amount * 100) / 100,
       amountUSD: toUSD(x.amount, x.currency), user: x.user, note: x.note || '', excluded: false, reimbursed: false, receipts: [],
     };
+    // a bill on the dates of a trip belongs to that trip
+    bill.trip = (S.getSettings().trips || []).find((tr) => tr.from <= bill.date.slice(0, 10) && bill.date.slice(0, 10) <= tr.to)?.id || '';
     S.save(bill);
     items.push({ before: null, after: bill });
     x.saved = true;

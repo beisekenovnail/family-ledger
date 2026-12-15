@@ -160,6 +160,7 @@ body.login { background: linear-gradient(170deg, #efe4fb 0%, #fde8ef 45%, var(--
 .mid { flex: 1; min-width: 0; }
 .t1 { font-size: 15.5px; font-weight: 550; display: flex; align-items: center; gap: 6px; white-space: nowrap; overflow: hidden; }
 .t1 .nm { overflow: hidden; text-overflow: ellipsis; }
+.bill .t1 .tag { flex-shrink: 100; min-width: 30px; } /* the tag gives way first, the category name stays whole */
 .bill .t2 { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .tag { font-size: 11.5px; color: var(--accent-text); background: var(--accent-soft); padding: 2px 7px; border-radius: 99px; font-weight: 500; overflow: hidden; text-overflow: ellipsis; flex-shrink: 1; min-width: 0; }
 .clip svg { width: 14px; height: 14px; color: var(--muted); }
@@ -496,3 +497,26 @@ body.login { background: linear-gradient(170deg, #efe4fb 0%, #fde8ef 45%, var(--
 /* dark: make the selected segment stand out */
 :root[data-theme=dark] .seg button.on { background: #3a3950; }
 @media (prefers-color-scheme: dark) { :root:not([data-theme=light]) .seg button.on { background: #3a3950; } }
+
+/* budget alert, month summary, goals, trips, year comparison */
+.alert-bar { display: flex; align-items: center; gap: 10px; background: color-mix(in srgb, var(--warn) 16%, var(--card)); border-radius: var(--radius); padding: 10px 6px 10px 12px; margin-bottom: 12px; cursor: pointer; font-size: 13.5px; }
+.alert-bar .al-ico { font-size: 20px; }
+.alert-bar .al-mid { flex: 1; min-width: 0; line-height: 1.35; }
+.alert-bar .al-mid b { display: block; font-size: 14px; }
+.al-x { width: 32px; height: 32px; border-radius: 50%; color: var(--muted); font-size: 15px; flex: none; }
+.month-sum .card-head h2 { margin: 0; }
+.month-sum .sum-grid { margin: 4px 0 2px; }
+.month-sum .secondary { margin-top: 12px; width: 100%; }
+.sm-row { display: flex; align-items: center; gap: 10px; padding: 6px 0; font-size: 14px; }
+.sm-row .ico { width: 30px; height: 30px; font-size: 16px; }
+.sm-row .nm { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.sm-row small { white-space: nowrap; }
+.sm-row b { white-space: nowrap; font-variant-numeric: tabular-nums; }
+.sm-row .delta { font-style: normal; font-size: 12px; }
+.goal-row { display: flex; align-items: center; gap: 8px; padding: 10px 0; border-top: 1px solid var(--line); }
+.goal-row:first-of-type { border-top: 0; }
+.goal-main { flex: 1; min-width: 0; display: flex; align-items: center; gap: 12px; cursor: pointer; }
+.goal-main .mid { flex: 1; min-width: 0; }
+.goal-main .t1 { display: flex; justify-content: space-between; gap: 8px; }
+.goal-main .nm { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.goal-plus { min-height: 36px; padding: 6px 12px; font-size: 18px; color: var(--accent-text); }
