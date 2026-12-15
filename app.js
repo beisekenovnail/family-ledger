@@ -96,7 +96,6 @@ function renderLogin(error = '') {
           : ''
       }
       ${!S.CLOUD ? `<p class="muted small">${t('localMode')}</p>` : ''}
-      <p class="muted small">${t('installHint')}</p>
     </div>`;
 }
 on('pick-member', (d) => {
