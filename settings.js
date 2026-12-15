@@ -138,7 +138,7 @@ on('pg-features', () =>
   openPage(
     () => t('features'),
     () => `<p class="t2">${t('featuresHint')}</p><div class="group">
-      ${[['ai', t('featAI')], ['calendar', t('featCalendar')], ['split', t('featSplit')]]
+      ${[['ai', t('featAI')], ['calendar', t('featCalendar')]]
         .map(([k, l]) => `<label class="row switch-row"><span class="r-label">${l}</span><input type="checkbox" class="switch" data-act="set-feature" data-v="${k}" ${feature(k) ? 'checked' : ''}></label>`)
         .join('')}</div>`,
   ),

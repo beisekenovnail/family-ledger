@@ -601,14 +601,11 @@ function viewStats() {
   const slices = rest > 0 ? [...top, { key: '_other', value: rest, color: '#b8b8c4' }] : top;
 
   let split = '';
-  if (feature('split') && state.scope === 'all') {
+  if (state.scope === 'all') {
     const per = Object.values(S.MEMBERS).map((p) => {
       const mine = items.filter((x) => x.user === p.id);
       return { p, ...totals(mine) };
     });
-    const [a, b] = per;
-    const diff = a.exp - tt.exp / 2;
-    const settle = Math.abs(diff) < 0.01 ? t('even') : diff > 0 ? `${b.p.name} → ${a.p.name}: <b>${money(diff)}</b>` : `${a.p.name} → ${b.p.name}: <b>${money(-diff)}</b>`;
     split = `<div class="card pad">
       <h2>${t('whoPaid')}</h2>
       <div class="split-bar">${per.map((m) => `<span style="width:${tt.exp ? (m.exp / tt.exp) * 100 : 50}%;background:${m.p.color}"></span>`).join('')}</div>
@@ -621,7 +618,6 @@ function viewStats() {
         </div>`,
         )
         .join('')}
-      <div class="settle">${t('settle')}: ${settle}</div>
     </div>`;
   }
 
@@ -781,6 +777,17 @@ on('cat-month', (d) => {
 // ---------- editor ----------
 let ed = null;
 
+// Picker groups: "Frequent" (most used in the last 4 months) first, then the fixed groups.
+function pickerGroups(type, list) {
+  const groups = groupCats(type, list);
+  const since = addDays(today(), -120);
+  const count = {};
+  for (const x of S.all()) if (x.type === type && x.date >= since) count[x.category] = (count[x.category] || 0) + 1;
+  const top = list.filter((c) => count[c.key]).sort((a, b) => count[b.key] - count[a.key]).slice(0, 10);
+  if (top.length >= 3) groups.unshift({ id: 'top', emoji: '⭐', en: t('frequent'), items: top });
+  return groups;
+}
+
 function openEditor(tx, preset) {
   const me = state.me;
   const base = tx
@@ -821,12 +828,18 @@ function renderEditor() {
   if (!el || !ed) return;
   const list = cats(ed.type);
   if (ed.category && !list.some((c) => c.key === ed.category)) list.push(cat(ed.type, ed.category));
+  const groups = pickerGroups(ed.type, list);
+  if (!groups.some((g) => g.id === ed.group)) {
+    const own = ed.category && groups.find((g) => g.id !== 'top' && g.items.some((c) => c.key === ed.category));
+    ed.group = (own || groups[0]).id;
+  }
   const tags = ed.category ? tagsFor(ed.type, ed.category) : [];
   if (ed.tag && !tags.includes(ed.tag)) tags.unshift(ed.tag);
   const day = ed.date.slice(0, 10);
   const amount = evalExpr(ed.amountExpr);
   const curList = CURRENCIES.includes(ed.currency) ? CURRENCIES : [...CURRENCIES, ed.currency];
   const scroll = $('.ed-scroll', el)?.scrollTop || 0;
+  const grpScroll = $('.grp-row', el)?.scrollLeft || 0;
   const p = S.MEMBERS[ed.user] || S.MEMBERS[state.me];
   const converted = ed.currency !== mainCur() && amount ? `≈ ${money(toUSD(amount, ed.currency))}` : '';
   el.innerHTML = `
@@ -837,17 +850,15 @@ function renderEditor() {
       <button class="link strong" data-act="ed-save">${t('done')}</button>
     </div>
     <div class="ed-scroll">
-      ${groupCats(ed.type, list)
-        .map(
-          (g, gi, all) => `<p class="cat-group">${g.emoji} ${esc(catName(g))}</p>
+      <div class="grp-row">
+        ${groups.map((g) => `<button class="chip ${g.id === ed.group ? 'on' : ''}" data-act="ed-grp" data-v="${g.id}">${g.emoji} ${esc(catName(g))}</button>`).join('')}
+        <button class="chip" data-act="ed-edit-cats">${ICONS.edit} ${t('editCats')}</button>
+      </div>
       <div class="cat-grid">
-        ${g.items
+        ${(groups.find((g) => g.id === ed.group)?.items || [])
           .map((c) => `<button class="cat ${ed.category === c.key ? 'on' : ''}" data-act="ed-cat" data-key="${esc(c.key)}">${catIcon(c)}<span class="name">${esc(catName(c))}</span></button>`)
           .join('')}
-        ${gi === all.length - 1 ? `<button class="cat" data-act="ed-edit-cats"><span class="ico edit-ico">${ICONS.edit}</span><span class="name">${t('editCats')}</span></button>` : ''}
-      </div>`,
-        )
-        .join('')}
+      </div>
       ${
         ed.receipts.length
           ? `<div class="thumbs">${ed.receipts.map((r, i) => `<div class="thumb" data-act="ed-view-img" data-i="${i}"><img data-receipt="${esc(r)}" alt=""><button data-act="ed-rm-img" data-i="${i}">×</button></div>`).join('')}</div>`
@@ -892,6 +903,8 @@ function renderEditor() {
     </div>
   </div>`;
   $('.ed-scroll', el).scrollTop = scroll;
+  const gr = $('.grp-row', el);
+  if (gr) gr.scrollLeft = grpScroll;
   loadReceiptImages(el);
 }
 
@@ -975,6 +988,7 @@ on('ed-type', (d) => {
   if (ed.type === d.v) return;
   ed.type = d.v;
   ed.category = '';
+  ed.group = '';
   ed.tag = '';
   renderEditor();
 });
@@ -984,6 +998,10 @@ on('ed-cat', (d) => {
   renderEditor();
 });
 on('ed-edit-cats', () => openCategories(ed.type));
+on('ed-grp', (d) => {
+  ed.group = d.v;
+  renderEditor();
+});
 on('ed-tag', (d) => {
   ed.tag = ed.tag === d.v ? '' : d.v;
   renderEditor();
