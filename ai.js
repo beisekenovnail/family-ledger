@@ -32,6 +32,7 @@ function filterBills(i) {
     if (i.type && i.type !== 'all' && x.type !== i.type) return false;
     if (i.member && i.member !== 'all' && x.user !== i.member) return false;
     if (i.category && x.category !== i.category) return false;
+    if (i.trip && x.trip !== i.trip) return false;
     if (q && !`${x.note} ${x.tag} ${allCatNames(cat(x.type, x.category))}`.toLowerCase().includes(q)) return false;
     return true;
   });
@@ -39,7 +40,10 @@ function filterBills(i) {
 const billOut = (x) => ({
   id: x.id, date: x.date, type: x.type, category: x.category, tag: x.tag, note: x.note, member: x.user,
   amount: x.amount, currency: x.currency, usd: x.amountUSD, ...(x.excluded ? { not_counted: true } : {}),
+  ...(x.trip ? { trip: tripName(x.trip) } : {}),
 });
+const tripsList = () => S.getSettings().trips || [];
+const tripName = (id) => tripsList().find((tr) => tr.id === id)?.name || '';
 
 const TOOLS = {
   search_bills(i) {
@@ -51,7 +55,7 @@ const TOOLS = {
   },
   summarize(i) {
     const list = filterBills({ ...i, text: '' }).filter((x) => !x.excluded && x.type === i.type);
-    const key = { category: (x) => x.category, month: (x) => x.date.slice(0, 7), member: (x) => x.user, tag: (x) => x.tag || '(none)', day: (x) => x.date.slice(0, 10) }[i.group_by] || ((x) => x.category);
+    const key = { category: (x) => x.category, month: (x) => x.date.slice(0, 7), member: (x) => x.user, tag: (x) => x.tag || '(none)', day: (x) => x.date.slice(0, 10), trip: (x) => (x.trip && tripName(x.trip)) || '(no trip)' }[i.group_by] || ((x) => x.category);
     const g = {};
     for (const x of list) {
       const k = key(x);
@@ -61,6 +65,55 @@ const TOOLS = {
     const groups = Object.values(g).map((v) => ({ ...v, usd: r2(v.usd) }));
     groups.sort((a, b) => (i.group_by === 'month' || i.group_by === 'day' ? a.key.localeCompare(b.key) : b.usd - a.usd));
     return { total_usd: r2(list.reduce((s, x) => s + x.amountUSD, 0)), count: list.length, groups: groups.slice(0, 120) };
+  },
+  // Budget plans, savings goals and trips, with what is spent against them. Read-only.
+  get_plans(i) {
+    const ym = /^\d{4}-\d{2}$/.test(i.month || '') ? i.month : nowStr().slice(0, 7);
+    const all = S.getSettings().budgets || {};
+    const scopes = ['all', ...Object.keys(S.MEMBERS)];
+    const day = Number(nowStr().slice(8, 10));
+    const [y, m] = ym.split('-').map(Number);
+    const days = new Date(y, m, 0).getDate();
+    const isNow = ym === nowStr().slice(0, 7);
+    const budgets = scopes
+      .map((sc) => {
+        const raw = all[`${sc}@${ym}`] || all[sc];
+        if (!raw) return null;
+        const mine = data().list.filter((x) => x.date.startsWith(ym) && !x.excluded && (sc === 'all' || x.user === sc));
+        const exp = mine.filter((x) => x.type === 'expense');
+        const spent = exp.reduce((s, x) => s + x.amountUSD, 0);
+        const income = mine.filter((x) => x.type === 'income').reduce((s, x) => s + x.amountUSD, 0);
+        const limit = raw.total || Object.values(raw.cats || {}).reduce((s, v) => s + v, 0);
+        const by = {};
+        for (const x of exp) by[x.category] = (by[x.category] || 0) + x.amountUSD;
+        return {
+          for: sc === 'all' ? 'family (both)' : sc,
+          monthly_limit_usd: r2(limit), spent_usd: r2(spent), left_usd: r2(limit - spent),
+          used_percent: limit ? Math.round((spent / limit) * 100) : null,
+          ...(isNow ? { days_left_in_month: days - day + 1, left_per_day_usd: limit ? r2(Math.max(0, limit - spent) / (days - day + 1)) : null } : {}),
+          planned_income_usd: raw.income || 0, income_so_far_usd: r2(income), planned_savings_usd: raw.savings || 0,
+          category_limits: Object.entries(raw.cats || {}).map(([k, lim]) => ({
+            category: k, limit_usd: r2(lim), spent_usd: r2(by[k] || 0), left_usd: r2(lim - (by[k] || 0)), used_percent: lim ? Math.round(((by[k] || 0) / lim) * 100) : null,
+          })),
+        };
+      })
+      .filter(Boolean);
+    const goals = (S.getSettings().goals || []).map((g) => ({
+      name: g.name, target_usd: r2(g.target), saved_usd: r2(g.saved), left_usd: r2(Math.max(0, g.target - g.saved)),
+      done_percent: g.target ? Math.round((g.saved / g.target) * 100) : 0,
+    }));
+    const trips = tripsList()
+      .map((tr) => {
+        const exp = data().list.filter((x) => x.trip === tr.id && x.type === 'expense' && !x.excluded);
+        const by = {};
+        for (const x of exp) by[x.category] = (by[x.category] || 0) + x.amountUSD;
+        return {
+          id: tr.id, name: tr.name, from: tr.from, to: tr.to, spent_usd: r2(exp.reduce((s, x) => s + x.amountUSD, 0)), bills: exp.length,
+          by_category: Object.entries(by).sort((a, b) => b[1] - a[1]).map(([category, usd]) => ({ category, usd: r2(usd) })),
+        };
+      })
+      .sort((a, b) => b.from.localeCompare(a.from));
+    return { month: ym, budgets, no_budget_set: !budgets.length, goals, trips };
   },
 };
 
@@ -160,10 +213,14 @@ async function send() {
   const text = chat.text.trim();
   if (!text && !chat.images.length) return;
   const content = [
-    ...chat.images.map((im) => ({ type: 'image', source: { type: 'base64', media_type: 'image/jpeg', data: im.data } })),
-    ...(text ? [{ type: 'text', text }] : [{ type: 'text', text: '(see the screenshots)' }]),
+    ...chat.images.flatMap((im) =>
+      im.pdf
+        ? [{ type: 'document', source: { type: 'base64', media_type: 'application/pdf', data: im.pdf } }]
+        : im.parts.map((data) => ({ type: 'image', source: { type: 'base64', media_type: 'image/jpeg', data } })),
+    ),
+    ...(text ? [{ type: 'text', text }] : [{ type: 'text', text: '(see the attached screenshots / files)' }]),
   ];
-  chat.view.push({ who: 'me', text, images: chat.images.map((im) => im.preview) });
+  chat.view.push({ who: 'me', text, images: chat.images.filter((im) => !im.pdf).map((im) => im.preview), files: chat.images.filter((im) => im.pdf).map((im) => im.name) });
   chat.msgs.push({ role: 'user', content });
   chat.text = '';
   chat.images = [];
@@ -237,11 +294,57 @@ const scrollDown = () => requestAnimationFrame(() => {
   if (el) el.scrollTop = el.scrollHeight;
 });
 
+// A long phone screenshot (a bank app's list) shrunk to one image makes the text too small to read,
+// so tall images are cut into overlapping pieces that keep the text sharp. PDFs are sent as they are.
+const MAX_PARTS = 24;
+const MAX_PDF = 8e6;
+async function sliceImage(file) {
+  const img = await createImageBitmap(file);
+  const w = Math.min(img.width, 1200);
+  const k = w / img.width;
+  const h = Math.round(img.height * k);
+  const piece = Math.round(w * 1.4);
+  const overlap = 90;
+  const tops = [];
+  if (h <= w * 1.9) tops.push(0);
+  else for (let y = 0; y < h - overlap; y += piece - overlap) tops.push(Math.min(y, Math.max(0, h - piece)));
+  const parts = [];
+  for (const top of [...new Set(tops)]) {
+    const ph = tops.length === 1 ? h : Math.min(piece, h - top);
+    const c = document.createElement('canvas');
+    c.width = w;
+    c.height = ph;
+    c.getContext('2d').drawImage(img, 0, -top / k, img.width, ph / k, 0, 0, w, ph);
+    parts.push(c.toDataURL('image/jpeg', 0.86).split(',')[1]);
+  }
+  const prev = document.createElement('canvas');
+  const pw = 160;
+  prev.width = pw;
+  prev.height = Math.round((img.height / img.width) * pw);
+  prev.getContext('2d').drawImage(img, 0, 0, prev.width, prev.height);
+  img.close?.();
+  return { parts, preview: prev.toDataURL('image/jpeg', 0.7) };
+}
+const partsUsed = () => chat.images.reduce((n, im) => n + (im.pdf ? 0 : im.parts.length), 0);
 async function addImages(files) {
-  for (const f of files.slice(0, 6 - chat.images.length)) {
+  for (const f of files.slice(0, 8 - chat.images.length)) {
     try {
-      const url = await blobToDataURL(await S.compressImage(f, 1600));
-      chat.images.push({ data: url.split(',')[1], preview: url });
+      if (f.type === 'application/pdf' || /\.pdf$/i.test(f.name)) {
+        if (f.size > MAX_PDF) throw new Error(t('aiPdfTooBig'));
+        const url = await blobToDataURL(f);
+        chat.images.push({ pdf: url.split(',')[1], name: f.name || 'PDF' });
+        continue;
+      }
+      let im;
+      try {
+        im = await sliceImage(f);
+      } catch {
+        // HEIC or a format the browser can't draw: fall back to the plain compressor
+        const url = await blobToDataURL(await S.compressImage(f, 1600));
+        im = { parts: [url.split(',')[1]], preview: url };
+      }
+      if (partsUsed() + im.parts.length > MAX_PARTS) throw new Error(t('aiTooMany'));
+      chat.images.push(im);
     } catch (e) {
       toast('⚠️ ' + (e.message || e));
     }
@@ -312,7 +415,7 @@ function render() {
   const items = chat.view
     .map((m, vi) => {
       if (m.who === 'me')
-        return `<div class="bubble me">${m.images?.length ? `<div class="b-imgs">${m.images.map((p) => `<img src="${p}" alt="">`).join('')}</div>` : ''}${esc(m.text)}</div>`;
+        return `<div class="bubble me">${m.images?.length ? `<div class="b-imgs">${m.images.map((p) => `<img src="${p}" alt="">`).join('')}</div>` : ''}${m.files?.length ? `<div class="b-files">${m.files.map((n) => `<span>📄 ${esc(n)}</span>`).join('')}</div>` : ''}${esc(m.text)}</div>`;
       const pending = m.drafts ? m.drafts.filter((d) => d.on && !d.saved).length : 0;
       return `<div class="bubble ai ${m.error ? 'err' : ''}">${m.text ? esc(m.text).replace(/\n/g, '<br>') : ''}
         ${m.drafts ? `<div class="drafts">${m.drafts.length ? m.drafts.map((d, i) => draftCard(d, vi, i)).join('') : `<p class="t2">${t('aiNone')}</p>`}</div>
@@ -328,9 +431,9 @@ function render() {
 
 function footer() {
   if (!S.CLOUD && !window.__mockAI) return `<p class="t2 center">${t('aiLocal')}</p>`;
-  return `${chat.images.length ? `<div class="thumbs small">${chat.images.map((im, i) => `<div class="thumb"><img src="${im.preview}" alt=""><button data-act="aid-rm-img" data-i="${i}">×</button></div>`).join('')}</div>` : ''}
+  return `${chat.images.length ? `<div class="thumbs small">${chat.images.map((im, i) => `<div class="thumb ${im.pdf ? 'pdf' : ''}">${im.pdf ? `<span>📄</span><small>${esc(im.name)}</small>` : `<img src="${im.preview}" alt="">`}<button data-act="aid-rm-img" data-i="${i}">×</button></div>`).join('')}</div>` : ''}
   <div class="composer">
-    <label class="icon-btn round attach" aria-label="${t('aiAddShot')}">${ICONS.image}<input type="file" accept="image/*" multiple data-act="aid-img" hidden></label>
+    <label class="icon-btn round attach" aria-label="${t('aiAddShot')}">${ICONS.image}<input type="file" accept="image/*,application/pdf,.pdf" multiple data-act="aid-img" hidden></label>
     <textarea rows="1" data-act="aid-text" data-focus="aid-text" placeholder="${t('aiAsk')}…">${esc(chat.text)}</textarea>
     <button class="send" data-act="aid-send" ${chat.busy ? 'disabled' : ''} aria-label="send">↑</button>
   </div>`;
