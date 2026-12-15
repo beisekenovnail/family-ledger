@@ -4,11 +4,33 @@
 const cfg = window.APP_CONFIG || {};
 // ?local=1 forces local test mode (used for testing on the developer's Mac).
 export const CLOUD = Boolean(cfg.supabaseUrl) && !new URLSearchParams(location.search).has('local');
+// Every request gets a time limit, so a slow or dead connection fails (and is retried later)
+// instead of hanging forever and blocking all other uploads.
+const LIMITS = [['/functions/', 150e3], ['/storage/', 90e3], ['/auth/', 15e3]];
+function timedFetch(input, init = {}) {
+  const url = String(input?.url || input);
+  const ms = (LIMITS.find(([p]) => url.includes(p)) || [0, 30e3])[1];
+  const ctl = new AbortController();
+  const timer = setTimeout(() => ctl.abort(new DOMException('The connection is too slow (timeout)', 'TimeoutError')), ms);
+  const outer = init.signal;
+  if (outer) {
+    if (outer.aborted) ctl.abort(outer.reason);
+    else outer.addEventListener('abort', () => ctl.abort(outer.reason), { once: true });
+  }
+  return fetch(input, { ...init, signal: ctl.signal }).finally(() => clearTimeout(timer));
+}
 const sb = CLOUD
   ? window.supabase.createClient(cfg.supabaseUrl, cfg.supabaseKey, {
       auth: { persistSession: true, autoRefreshToken: true, storageKey: 'fl_auth' },
+      global: { fetch: timedFetch },
     })
   : null;
+
+// A failed request because of the connection (retry later) vs. a real error from the server.
+export const isNetErr = (e) =>
+  !navigator.onLine ||
+  /fetch|network|load failed|timeout|abort|connection|offline/i.test(`${e?.name} ${e?.message} ${e?.details}`) ||
+  [0, 408, 425, 429, 500, 502, 503, 504].includes(Number(e?.status));
 
 export const MEMBERS = {
   nail: { id: 'nail', name: 'Nail', avatar: '🧑🏻‍🦱', color: '#4a8af4', bg: '#dcebff' },
@@ -17,14 +39,17 @@ export const MEMBERS = {
 
 
 const P = CLOUD ? 'fl_' : 'fl_local_';
-const K = { tx: P + 'tx', since: P + 'since', queue: P + 'queue', settings: P + 'settings', session: P + 'session' };
+const K = { tx: P + 'tx', since: P + 'since', queue: P + 'queue', settings: P + 'settings', session: P + 'session', psettings: P + 'pending_settings' };
 const emailOf = (m) => `${m}@${cfg.emailDomain}`;
 const memberOfEmail = (e) => (e || '').split('@')[0];
 
 let txs = new Map();
 let settings = { tags: {} };
 let queue = readJSON(K.queue, []);
-let status = { online: navigator.onLine, syncing: false, lastSync: localStorage.getItem('fl_last_sync') || '', error: '' };
+// settings (budgets, goals, trips…) changed on this phone and not yet on the server
+let pendingSettings = readJSON(K.psettings, {});
+// online: the phone has a network; netFail: the last try failed because of the connection (slow / no internet)
+let status = { online: navigator.onLine, netFail: false, sending: false, syncing: false, lastSync: localStorage.getItem('fl_last_sync') || '', error: '' };
 const listeners = new Set();
 
 function readJSON(key, fallback) {
@@ -49,7 +74,10 @@ const syncedListeners = new Set();
 export const onSynced = (fn) => syncedListeners.add(fn);
 const emitSynced = () => syncedListeners.forEach((fn) => fn());
 const emit = () => listeners.forEach((fn) => fn());
-export const getStatus = () => ({ ...status, pending: queue.length, cloud: CLOUD });
+const hasPending = () => queue.length > 0 || Object.keys(pendingSettings).length > 0;
+export const getStatus = () => ({ ...status, pending: queue.length, pendingSettings: Object.keys(pendingSettings).length, cloud: CLOUD });
+// Bills saved on this phone that the server does not have yet (shown with ⏳).
+export const isPending = (id) => queue.some((q) => q.id === id);
 export const getSettings = () => settings;
 
 export function all() {
@@ -176,7 +204,7 @@ function toDb(x) {
     note: x.note || '',
     excluded: !!x.excluded,
     reimbursed: !!x.reimbursed,
-    receipts: (x.receipts || []).filter((p) => !p.startsWith('data:')),
+    receipts: (x.receipts || []).filter((p) => !p.startsWith('data:') && !isPendingPhoto(p)),
     trip: x.trip || '',
     deleted: !!x.deleted,
   };
@@ -211,6 +239,7 @@ export async function startSync() {
   if (!CLOUD) return emitSynced();
   window.addEventListener('online', () => {
     status.online = true;
+    retryStep = 0;
     emit();
     flush().then(pull);
   });
@@ -218,6 +247,7 @@ export async function startSync() {
     status.online = false;
     emit();
   });
+  cleanupPhotos();
   document.addEventListener('visibilitychange', () => {
     if (document.visibilityState === 'visible') flush().then(pull);
   });
@@ -270,8 +300,10 @@ export async function pull() {
     localStorage.setItem('fl_last_sync', status.lastSync);
     status.error = '';
     emitSynced();
+    status.netFail = false;
   } catch (e) {
-    status.error = e.message || String(e);
+    if (isNetErr(e)) status.netFail = true;
+    else status.error = e.message || String(e);
   } finally {
     status.syncing = false;
     emit();
@@ -281,28 +313,103 @@ export async function pull() {
 async function pullSettings() {
   const { data, error } = await sb.from('settings').select('*');
   if (error || !data) return;
-  for (const row of data) settings[row.key] = row.value;
+  // a setting changed here and not uploaded yet keeps the local value
+  for (const row of data) if (!(row.key in pendingSettings)) settings[row.key] = row.value;
   writeJSON(K.settings, settings);
   emit();
 }
 
 let flushing = false;
+let retryTimer = 0;
+let retryStep = 0;
+const RETRY_SECONDS = [3, 10, 30, 60, 120];
+function scheduleRetry() {
+  clearTimeout(retryTimer);
+  if (!hasPending()) return (retryStep = 0);
+  const sec = RETRY_SECONDS[Math.min(retryStep++, RETRY_SECONDS.length - 1)];
+  retryTimer = setTimeout(() => flush(), sec * 1000);
+}
+
+// Swap a photo's local reference for its uploaded name everywhere (the bill may have been edited meanwhile).
+function replacePhotoRef(ref, name) {
+  // name = null drops a photo that is no longer on the phone
+  const fix = (x) => (x.receipts?.includes(ref) ? { ...x, receipts: x.receipts.map((r) => (r === ref ? name : r)).filter(Boolean) } : x);
+  queue = queue.map(fix);
+  for (const [id, x] of txs) if (x.receipts?.includes(ref)) txs.set(id, fix(x));
+  persist();
+  writeJSON(K.queue, queue);
+}
+const hasPendingPhoto = (x) => (x.receipts || []).some(isPendingPhoto);
+
+// Upload everything saved on this phone: photos first, then bills, then settings.
+// Nothing is removed from the waiting list until the server has it; on a connection problem it
+// is retried automatically (3 s, 10 s, 30 s, 1 min, 2 min…) and whenever the internet comes back.
 export async function flush() {
-  if (!CLOUD || flushing || !navigator.onLine || !queue.length) return;
+  if (!CLOUD || flushing) return;
+  if (!hasPending()) {
+    status.netFail = false;
+    return;
+  }
+  if (!navigator.onLine) {
+    status.online = false;
+    emit();
+    return scheduleRetry();
+  }
   flushing = true;
+  status.sending = true;
+  emit();
+  let failed = null;
   try {
-    while (queue.length) {
-      const batch = queue.slice(0, 200);
-      const { error } = await sb.from('transactions').upsert(batch.map(toDb));
-      if (error) {
-        status.error = error.message;
-        break;
+    // 1. photos added without internet
+    for (const ref of [...new Set(queue.flatMap((q) => (q.receipts || []).filter(isPendingPhoto)))]) {
+      const name = ref.slice(PENDING.length);
+      const blob = await photoGet(name).catch(() => null);
+      if (!blob) {
+        replacePhotoRef(ref, null);
+        continue;
       }
-      queue = queue.slice(batch.length);
+      const { error } = await sb.storage.from('receipts').upload(name, blob, { contentType: 'image/jpeg', upsert: true });
+      if (error) {
+        failed = error;
+        break; // the bills still go up below; their photos follow on the next try
+      }
+      replacePhotoRef(ref, name);
+      photoDel(name).catch(() => {});
+    }
+    // 2. bills. A bill leaves the list only if it is still the version that was sent
+    //    (an edit made during the upload stays and is sent next).
+    const toSend = [...queue];
+    for (let i = 0; i < toSend.length; i += 200) {
+      const batch = toSend.slice(i, i + 200);
+      const { error } = await sb.from('transactions').upsert(batch.map(toDb));
+      if (error) throw error;
+      const done = new Set(batch.filter((q) => !hasPendingPhoto(q)));
+      queue = queue.filter((q) => !done.has(q));
       writeJSON(K.queue, queue);
+      emit();
+    }
+    // 3. settings
+    for (const [key, value] of Object.entries(pendingSettings)) {
+      const { error } = await sb.from('settings').upsert({ key, value });
+      if (error) throw error;
+      if (pendingSettings[key] === value) delete pendingSettings[key];
+      writeJSON(K.psettings, pendingSettings);
+    }
+    if (failed) throw failed;
+    status.error = '';
+    status.netFail = false;
+    status.online = true;
+    retryStep = 0;
+  } catch (e) {
+    if (isNetErr(e)) status.netFail = true;
+    else {
+      status.error = e.message || String(e);
+      if (e.status === 401 || /jwt/i.test(e.message || '')) verifySession();
     }
   } finally {
     flushing = false;
+    status.sending = false;
+    if (hasPending()) scheduleRetry();
     emit();
   }
 }
@@ -348,15 +455,62 @@ export function remove(id) {
 export async function saveSetting(key, value) {
   settings[key] = value;
   writeJSON(K.settings, settings);
+  if (CLOUD) {
+    pendingSettings[key] = value;
+    writeJSON(K.psettings, pendingSettings);
+    flush();
+  }
   emit();
-  if (CLOUD) await sb.from('settings').upsert({ key, value });
 }
 
 // ---------- Receipts ----------
 
+// A photo is first kept on the phone (IndexedDB, not limited like localStorage) and referenced as
+// "pending:<name>"; flush() uploads it and swaps in the real name. So photos work without internet.
+const PENDING = 'pending:';
+export const isPendingPhoto = (p) => typeof p === 'string' && p.startsWith(PENDING);
+let dbp = null;
+const idb = () =>
+  (dbp ||= new Promise((res, rej) => {
+    const r = indexedDB.open('fl_photos', 1);
+    r.onupgradeneeded = () => r.result.createObjectStore('p');
+    r.onsuccess = () => res(r.result);
+    r.onerror = () => rej(r.error);
+  }));
+async function idbDo(mode, fn) {
+  const db = await idb();
+  return new Promise((res, rej) => {
+    const tx = db.transaction('p', mode);
+    const req = fn(tx.objectStore('p'));
+    tx.oncomplete = () => res(req?.result);
+    tx.onerror = () => rej(tx.error);
+  });
+}
+const photoPut = (k, blob) => idbDo('readwrite', (st) => st.put(blob, k));
+const photoGet = (k) => idbDo('readonly', (st) => st.get(k));
+const photoDel = (k) => idbDo('readwrite', (st) => st.delete(k));
+// photos attached in an editor that was closed without saving
+async function cleanupPhotos() {
+  try {
+    const keys = await idbDo('readonly', (st) => st.getAllKeys());
+    const used = new Set([...txs.values()].flatMap((x) => (x.receipts || []).filter(isPendingPhoto).map((r) => r.slice(PENDING.length))));
+    const dayAgo = Date.now() - 864e5;
+    for (const k of keys || []) if (!used.has(k) && Number(String(k).split('/').pop().split('.')[0]) < dayAgo) photoDel(k);
+  } catch {}
+}
+
 const urlCache = new Map();
 export async function receiptUrl(path) {
   if (path.startsWith('data:')) return path;
+  if (isPendingPhoto(path)) {
+    const hit = urlCache.get(path);
+    if (hit) return hit.url;
+    const blob = await photoGet(path.slice(PENDING.length));
+    if (!blob) throw new Error('photo not found');
+    const url = URL.createObjectURL(blob);
+    urlCache.set(path, { url, exp: Infinity });
+    return url;
+  }
   if (!CLOUD) return '../data/receipts/' + path;
   const hit = urlCache.get(path);
   if (hit && hit.exp > Date.now()) return hit.url;
@@ -384,9 +538,9 @@ export async function uploadReceipt(blob, name) {
       r.readAsDataURL(blob);
     });
   }
-  const { error } = await sb.storage.from('receipts').upload(name, blob, { contentType: 'image/jpeg', upsert: true });
-  if (error) throw error;
-  return name;
+  // kept on the phone first; uploaded with the bill (works without internet, never blocks saving)
+  await photoPut(name, blob);
+  return PENDING + name;
 }
 
 // ---------- Import / export ----------
@@ -446,7 +600,13 @@ export async function askAI(payload) {
     if (window.__mockAI) return window.__mockAI(payload);
     throw new Error('AI needs cloud mode');
   }
+  if (!navigator.onLine) throw Object.assign(new Error('offline'), { code: 'offline' });
   const { data, error } = await sb.functions.invoke('ai-parse', { body: payload });
+  if (error && !error.context?.status) {
+    // no answer from the server at all: the connection dropped or was too slow
+    const slow = /timeout/i.test(`${error.context?.name} ${error.context?.message} ${error.message}`);
+    throw Object.assign(new Error(slow ? 'timeout' : 'offline'), { code: slow ? 'timeout' : 'offline' });
+  }
   if (error) {
     let msg = error.message;
     try {

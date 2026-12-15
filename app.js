@@ -127,6 +127,7 @@ async function onLogin(form) {
   if (pw.length < 6) return renderLogin(t('pwShort'));
   try {
     btn.disabled = true;
+    btn.innerHTML = `<span class="spinner"></span>`;
     if (login.mode === 'create') {
       if (pw !== f.get('pw2')) return renderLogin(t('pwMismatch'));
       await S.signUp(login.member, pw);
@@ -141,6 +142,7 @@ async function onLogin(form) {
       login.mode = 'signin';
       renderLogin(t('haveAccount'));
     } else if (/invalid login|wrong|no-account/i.test(msg)) renderLogin(t('wrongPw'));
+    else if (S.isNetErr(err)) renderLogin(t('loginNet'));
     else renderLogin(msg);
   }
 }
@@ -169,9 +171,28 @@ on('add', () => openEditor(null));
 
 const aiPill = () => (feature('ai') ? `<button class="ai-pill" data-act="ai">✨ AI</button>` : '');
 
+// One short line under the title, only when something is not on the server yet or the internet is bad.
+function syncPill() {
+  const st = S.getStatus();
+  if (!st.cloud) return '';
+  const n = st.pending + st.pendingSettings;
+  const wait = n ? ` · ${t('syncWaiting', { n })}` : '';
+  if (!st.online) return `<button class="sync-pill off" data-act="sync-now">📴 ${t('syncOffline')}${wait}</button>`;
+  if (!n) return '';
+  if (st.sending) return `<div class="sync-pill"><span class="spinner"></span> ${t('syncSending', { n })}</div>`;
+  if (st.error) return `<button class="sync-pill err" data-act="sync-now">⚠️ ${t('syncFailed', { n })} · ${t('retry')}</button>`;
+  if (st.netFail) return `<button class="sync-pill off" data-act="sync-now">🐢 ${t('syncSlow')}${wait} · ${t('retry')}</button>`;
+  return `<div class="sync-pill"><span class="spinner"></span> ${t('syncSending', { n })}</div>`;
+}
+on('sync-now', () => {
+  toast(t('syncTrying'));
+  S.flush().then(() => S.pull());
+});
+
 function header(title, right = '', sub = '', scope = true) {
   return `<header class="top">
     <div class="top-row"><h1>${title}</h1><div class="top-btns">${right}</div></div>
+    ${syncPill()}
     ${scope ? scopeSeg() : ''}
     ${sub}
   </header>`;
@@ -211,7 +232,7 @@ function billRow(x, showDate = false) {
     ${catIcon(c)}
     <div class="mid">
       <div class="t1"><span class="nm">${esc(catName(c))}</span>${x.tag ? `<span class="tag">${esc(x.tag)}</span>` : ''}${x.receipts?.length ? `<i class="clip">${ICONS.clip}</i>` : ''}</div>
-      <div class="t2">${showDate ? shortDate(x.date.slice(0, 10)) + ' ' : ''}${x.date.slice(11)}${state.scope === 'all' && p ? ' · ' + p.avatar + ' ' + p.name : ''}${x.note ? ' · ' + esc(x.note) : ''}</div>
+      <div class="t2">${S.CLOUD && S.isPending(x.id) ? `<i class="pend" title="${t('pending')}">⏳</i>` : ''}${showDate ? shortDate(x.date.slice(0, 10)) + ' ' : ''}${x.date.slice(11)}${state.scope === 'all' && p ? ' · ' + p.avatar + ' ' + p.name : ''}${x.note ? ' · ' + esc(x.note) : ''}</div>
     </div>
     <div class="right">
       <div class="amt ${x.type}">${x.type === 'expense' ? '-' : '+'}${fmtMain(billMain(x))}</div>
@@ -953,7 +974,8 @@ function saveEditor() {
     id: ed.id || uuid(), type: ed.type, date: ed.date, category: ed.category, tag: ed.tag, currency: ed.currency,
     amount, amountUSD, user: ed.user, note: ed.note.trim(), excluded: ed.excluded, reimbursed: o?.reimbursed || false, receipts: ed.receipts, trip: ed.trip || '',
   });
-  toast('✓ ' + t('saved'));
+  const st = S.getStatus();
+  toast(st.cloud && (!st.online || st.netFail) ? '✓ ' + t('savedOffline') : '✓ ' + t('saved'));
   if (!o) state.month = ed.date.slice(0, 7);
   closeEditor();
 }

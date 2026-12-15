@@ -220,13 +220,30 @@ async function send() {
     ),
     ...(text ? [{ type: 'text', text }] : [{ type: 'text', text: '(see the attached screenshots / files)' }]),
   ];
+  chat.view = chat.view.filter((m) => !m.retry); // a new message replaces the "try again" offer
   chat.view.push({ who: 'me', text, images: chat.images.filter((im) => !im.pdf).map((im) => im.preview), files: chat.images.filter((im) => im.pdf).map((im) => im.name) });
-  chat.msgs.push({ role: 'user', content });
+  // If the last message got no answer (no internet), this one joins it, so nothing is lost.
+  const last = chat.msgs[chat.msgs.length - 1];
+  if (last?.role === 'user') last.content.push(...content);
+  else chat.msgs.push({ role: 'user', content });
   chat.text = '';
   chat.images = [];
+  run();
+}
+
+// Asks the AI with the conversation as it is. On a connection problem the conversation is kept,
+// and "Try again" simply runs this again.
+async function run() {
+  if (chat.busy) return;
+  const gen = (chat.gen = (chat.gen || 0) + 1);
   chat.busy = true;
+  chat.started = Date.now();
   refreshPages();
   scrollDown();
+  const tick = setInterval(() => {
+    const el = document.querySelector('.bubble.typing .secs');
+    if (el) el.textContent = `${Math.round((Date.now() - chat.started) / 1000)} ${t('sec')}`;
+  }, 1000);
   try {
     for (let round = 0; round < 6; round++) {
       const res = await S.askAI({
@@ -238,6 +255,7 @@ async function send() {
         categories: { expense: cats('expense').map((c) => c.key), income: cats('income').map((c) => c.key) },
         tags: tagHints(),
       });
+      if (gen !== chat.gen) return; // cancelled meanwhile
       if (res.error && !res.content?.length) throw new Error(res.error);
       const blocks = res.content || [];
       chat.msgs.push({ role: 'assistant', content: blocks });
@@ -271,13 +289,18 @@ async function send() {
       chat.msgs.push({ role: 'user', content: results });
     }
   } catch (e) {
-    chat.view.push({ who: 'ai', text: '⚠️ ' + (e.message || e), error: true });
-    // drop the unanswered turn so the next message starts clean
-    while (chat.msgs.length && chat.msgs[chat.msgs.length - 1].role === 'user') chat.msgs.pop();
+    if (gen !== chat.gen) return;
+    const net = e.code === 'offline' || e.code === 'timeout';
+    const text = e.code === 'offline' ? t('aiOffline') : e.code === 'timeout' ? t('aiTimeout') : e.message ? '⚠️ ' + e.message : '';
+    // The conversation is kept as it is (the question stays): "Try again" resends it.
+    if (text) chat.view.push({ who: 'ai', text, error: true, retry: true, net });
   } finally {
-    chat.busy = false;
-    refreshPages();
-    scrollDown();
+    clearInterval(tick);
+    if (gen === chat.gen) {
+      chat.busy = false;
+      refreshPages();
+      scrollDown();
+    }
   }
 }
 
@@ -418,6 +441,7 @@ function render() {
         return `<div class="bubble me">${m.images?.length ? `<div class="b-imgs">${m.images.map((p) => `<img src="${p}" alt="">`).join('')}</div>` : ''}${m.files?.length ? `<div class="b-files">${m.files.map((n) => `<span>📄 ${esc(n)}</span>`).join('')}</div>` : ''}${esc(m.text)}</div>`;
       const pending = m.drafts ? m.drafts.filter((d) => d.on && !d.saved).length : 0;
       return `<div class="bubble ai ${m.error ? 'err' : ''}">${m.text ? esc(m.text).replace(/\n/g, '<br>') : ''}
+        ${m.retry && vi === chat.view.length - 1 && !chat.busy ? `<button class="mini" data-act="aid-retry">↻ ${t('retry')}</button>` : ''}
         ${m.drafts ? `<div class="drafts">${m.drafts.length ? m.drafts.map((d, i) => draftCard(d, vi, i)).join('') : `<p class="t2">${t('aiNone')}</p>`}</div>
           ${m.drafts.some((d) => !d.saved) ? `<button class="primary wide-btn" data-act="aid-save" data-v="${vi}" ${pending ? '' : 'disabled'}>${t('aiAdd')} (${pending})</button>` : ''}` : ''}
         ${m.changes ? `<div class="drafts">${m.changes.map((ch, i) => changeCard(ch, vi, i)).join('')}</div>
@@ -426,7 +450,7 @@ function render() {
       </div>`;
     })
     .join('');
-  return `<div class="chat">${intro}${items}${chat.busy ? `<div class="bubble ai typing"><span class="spinner"></span> ${t('aiThinking')}</div>` : ''}</div>`;
+  return `<div class="chat">${intro}${items}${chat.busy ? `<div class="bubble ai typing"><span class="spinner"></span> ${t('aiThinking')} <span class="secs"></span><button class="mini" data-act="aid-cancel">${t('cancel')}</button></div>` : ''}</div>`;
 }
 
 function footer() {
@@ -459,6 +483,16 @@ const draftOf = (k) => {
 };
 on('ai', () => openAI());
 on('aid-send', () => send());
+on('aid-retry', () => {
+  chat.view = chat.view.filter((m) => !m.retry);
+  run();
+});
+on('aid-cancel', () => {
+  chat.gen++; // the answer, if it still comes, is ignored
+  chat.busy = false;
+  chat.view.push({ who: 'ai', text: t('aiCancelled'), error: true, retry: true });
+  refreshPages();
+});
 on('aid-new', () => {
   chat = { msgs: [], view: [], busy: false, images: [], text: '' };
   refreshPages();

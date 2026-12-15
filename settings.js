@@ -25,9 +25,11 @@ function row(act, ico, label, value = '', v = '') {
 }
 function syncText(st) {
   if (!S.CLOUD) return t('localMode');
+  const n = st.pending + st.pendingSettings;
   if (!st.online) return t('offline');
-  if (st.pending) return `⏳ ${st.pending} ${t('pending')}`;
+  if (st.sending) return `⏳ ${t('syncSending', { n })}`;
   if (st.error) return '⚠️ ' + esc(st.error);
+  if (n) return `⏳ ${n} ${t('pending')}${st.netFail ? ' · 🐢 ' + t('syncSlow') : ''}`;
   return '☁️ ' + t('cloudMode');
 }
 
