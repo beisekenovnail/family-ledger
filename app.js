@@ -37,8 +37,11 @@ async function boot() {
   state.me = await S.currentMember();
   if (state.scope !== 'all' && !S.MEMBERS[state.scope]) setScope('all');
   refreshRates().then((changed) => changed && state.me && renderMain());
-  if (state.me) startApp();
-  else renderLogin();
+  S.onSessionLost(() => hooks.signedOut());
+  if (state.me) {
+    startApp();
+    S.verifySession();
+  } else renderLogin();
   initLock(async () => {
     await S.signOut();
     state.me = null;

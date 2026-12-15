@@ -134,7 +134,8 @@ export async function changePassword(member, password) {
 }
 
 export async function signOut() {
-  if (CLOUD) await sb.auth.signOut();
+  // 'local': sign out only this phone. The default ('global') would also sign this person out on every other device.
+  if (CLOUD) await sb.auth.signOut({ scope: 'local' });
   localStorage.removeItem(K.session);
 }
 
@@ -422,6 +423,22 @@ export function exportJSON() {
 // ---------- AI assistant ----------
 // The server function only reads the text/screenshots and returns *suggested* new bills.
 // It has no access to the database, so it cannot change or delete anything.
+// The server can end a sign-in (password changed, signed out everywhere). Then the saved one is useless:
+// clear it on this phone and show the sign-in screen instead of failing quietly.
+let sessionLost = () => {};
+export const onSessionLost = (fn) => (sessionLost = fn);
+export async function verifySession() {
+  if (!CLOUD || !navigator.onLine) return true;
+  const { error } = await sb.auth.getUser();
+  // status 0 / no status = network problem: keep the sign-in
+  if (error && error.status && [401, 403].includes(error.status)) {
+    await sb.auth.signOut({ scope: 'local' }).catch(() => {});
+    sessionLost();
+    return false;
+  }
+  return true;
+}
+
 export async function askAI(payload) {
   // Local test mode: a test page may provide window.__mockAI; otherwise AI needs the cloud.
   if (!CLOUD) {
@@ -434,6 +451,7 @@ export async function askAI(payload) {
     try {
       msg = (await error.context.json()).error || msg;
     } catch {}
+    if (error.context?.status === 401 && !(await verifySession())) msg = '';
     throw new Error(msg);
   }
   return data;
