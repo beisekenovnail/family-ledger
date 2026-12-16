@@ -3,7 +3,7 @@
 import * as S from './store.js';
 import { t, catName, monthLabel, shortDate } from './i18n.js';
 import {
-  esc, money, conv, fromMain, mainCur, SYM, today, ymNow, addDays, addMonths, uuid, state, inScope, cat, catIcon, data, totals,
+  esc, money, conv, fromMain, mainCur, SYM, today, ymNow, addDays, addMonths, uuid, state, inScope, cat, catIcon, catGlyph, data, totals,
   on, onInput, onChangeAct, openPage, closePage, refreshPages, toast, confirmBox, feature, hooks,
 } from './util.js';
 import { budgetFor } from './settings.js';
@@ -47,7 +47,7 @@ export function budgetAlert() {
   // Closing hides it until something new crosses 80% or 100%.
   const sig = `${ym}|${state.scope}|${hits.map((h) => h.k + (h.p >= 100 ? '!' : '')).join(',')}`;
   if (localStorage.getItem(ALERT_KEY) === sig) return '';
-  const label = (h) => (h.k ? `${cat('expense', h.k).initials ? '' : cat('expense', h.k).emoji} ${esc(catName(cat('expense', h.k)))}` : t('total'));
+  const label = (h) => (h.k ? `${catGlyph(cat('expense', h.k))} ${esc(catName(cat('expense', h.k)))}` : t('total'));
   return `<div class="alert-bar" data-act="view" data-v="budget">
     <span class="al-ico">⚠️</span>
     <div class="al-mid"><b>${t('budgetAlert')}</b><div>${hits

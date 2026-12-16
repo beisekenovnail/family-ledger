@@ -2,7 +2,7 @@
 import * as S from './store.js';
 import { t, getLang, catName, monthLabel } from './i18n.js';
 import {
-  state, data, inScope, totals, cat, catIcon, memberName, esc, money, num, today, addMonths, ymNow, daysInMonth,
+  state, data, inScope, totals, cat, catIcon, catGlyph, memberName, esc, money, num, today, addMonths, ymNow, daysInMonth,
   on, onChangeAct, openPage, refreshPages, seg, toast, download, orig, mainCur, uuid, nowStr,
 } from './util.js';
 import { importExcelFile, applyExcel } from './xlsx-import.js';
@@ -166,7 +166,7 @@ function exportPDF() {
         .map((c) => {
           const base = c.type === 'expense' ? s.tt.exp : s.tt.inc;
           const k = cat(c.type, c.key);
-          return `<tr><td>${esc(k.initials ? '' : k.emoji)}</td><td>${esc(catName(k))}${c.type === 'income' ? ` <em>(${t('income')})</em>` : ''}</td><td>${c.n}</td><td class="r">${num(c.usd)}</td>
+          return `<tr><td>${catGlyph(k)}</td><td>${esc(catName(k))}${c.type === 'income' ? ` <em>(${t('income')})</em>` : ''}</td><td>${c.n}</td><td class="r">${num(c.usd)}</td>
           <td>${bar(c.usd, maxCat, c.type === 'expense' ? '#ea4c6d' : '#2ec27e')} ${base ? ((c.usd / base) * 100).toFixed(1) : 0}%</td></tr>`;
         })
         .join('')}
@@ -190,7 +190,7 @@ function exportPDF() {
       ${list
         .map((x) => {
           const k = cat(x.type, x.category);
-          return `<tr class="${x.excluded ? 'p-ex' : ''}"><td>${x.date}</td><td>${esc(k.initials ? '' : k.emoji)} ${esc(catName(k))}${x.tag ? ` · ${esc(x.tag)}` : ''}</td><td>${esc(x.note)}</td>
+          return `<tr class="${x.excluded ? 'p-ex' : ''}"><td>${x.date}</td><td>${catGlyph(k)} ${esc(catName(k))}${x.tag ? ` · ${esc(x.tag)}` : ''}</td><td>${esc(x.note)}</td>
           <td>${esc(memberName(x.user))}</td><td class="r">${x.currency !== mainCur() ? orig(x.amount, x.currency) : ''}</td>
           <td class="r ${x.type}">${x.type === 'expense' ? '-' : '+'}${num(x.amountUSD)}</td></tr>`;
         })

@@ -2,6 +2,7 @@
 import * as S from './store.js';
 import { t, catName } from './i18n.js';
 import { catList, findCat } from './categories.js';
+import { svgIcon, inkFor, hasIcon } from './caticons.js';
 import { rate } from './rates.js';
 
 export const $ = (sel, el = document) => el.querySelector(sel);
@@ -113,8 +114,27 @@ export const inScope = (list, scope = state.scope) => (scope === 'all' ? list : 
 // ---------- categories ----------
 export const cats = (type, opts) => catList(type, S.getSettings(), opts);
 export const cat = (type, key) => findCat(type, key, S.getSettings());
-export const catIcon = (c, cls = 'ico') =>
-  `<span class="${cls}" style="background:${c.bg}">${c.initials ? `<small>${esc(c.emoji)}</small>` : esc(c.emoji)}</span>`;
+// Which drawn icon a category shows: one picked in the editor ("i:<id>"), or its default
+// drawing while it still has its original emoji. Otherwise null (an emoji the family chose).
+export const catIconId = (c) => {
+  if (!c || c.initials) return null;
+  if (typeof c.emoji === 'string' && c.emoji.startsWith('i:')) return hasIcon(c.emoji.slice(2)) ? c.emoji.slice(2) : null;
+  return c.icon && hasIcon(c.icon) && (!c.emoji || c.emoji === c.defEmoji) ? c.icon : null;
+};
+export const catIcon = (c, cls = 'ico') => {
+  const id = catIconId(c);
+  if (id) return `<span class="${cls} drawn" style="background:${c.bg};color:${inkFor(c.bg)};--ci-bg:${c.bg}">${svgIcon(id)}</span>`;
+  return `<span class="${cls}" style="background:${c.bg}">${c.initials ? `<small>${esc(c.emoji)}</small>` : esc(c.emoji)}</span>`;
+};
+// Small inline mark before a category name in titles and lines of text.
+export const catGlyph = (c) => {
+  const id = catIconId(c);
+  // sized inline so it also works in the printed report, which has its own styles
+  if (id) return svgIcon(id, 'cglyph').replace('<svg ', `<svg style="width:1.15em;height:1.15em;vertical-align:-.22em;color:${inkFor(c.bg)}" `);
+  return c && !c.initials && c.emoji ? esc(c.emoji) : '';
+};
+// For plain text only (a <select> option): the emoji the family chose, nothing for a drawn icon.
+export const catEmojiText = (c) => (c && !c.initials && c.emoji && !catIconId(c) ? c.emoji + ' ' : '');
 export { catName };
 
 // ---------- derived data cache ----------

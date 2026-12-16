@@ -4,10 +4,11 @@ import { t, getLang, setLang, LANGS, catName, monthLabel } from './i18n.js';
 import { CATS, SWATCHES, EMOJIS } from './categories.js';
 import { CURRENCIES, getRates, ratesUpdated, refreshRates, toUSD } from './rates.js';
 import {
-  $, esc, money, conv, addMonths, inScope, fromMain, mainCur, SYM, today, uuid, state, memberName, cats, cat, catIcon, data, ICONS,
+  $, esc, money, conv, addMonths, inScope, fromMain, mainCur, SYM, today, uuid, state, memberName, cats, cat, catIcon, catIconId, catEmojiText, data, ICONS,
   on, onChangeAct, onInput, hooks, openPage, refreshPages, closePage, seg, toast, download, getPrefs, setPref, applyTheme, feature,
 } from './util.js';
 import { pinEnabled, setPin, clearPin } from './lock.js';
+import { svgIcon, inkFor, ICON_IDS } from './caticons.js';
 import { nextDate, runRecurring } from './recurring.js';
 import { openExport } from './export.js';
 import { openAIHistory } from './ai.js';
@@ -389,7 +390,8 @@ on('bud-save', () => {
 
 // ---------- categories ----------
 const cm = { type: 'expense' };
-const fullList = (type) => cats(type, { all: true }).map((c) => ({ key: c.key, en: c.en, zh: c.zh, ru: c.ru, kk: c.kk, emoji: c.emoji, bg: c.bg, hidden: !!c.hidden }));
+const fullList = (type) =>
+  cats(type, { all: true }).map((c) => ({ key: c.key, en: c.en, zh: c.zh, ru: c.ru, kk: c.kk, emoji: c.emoji, bg: c.bg, hidden: !!c.hidden, icon: c.icon, defEmoji: c.defEmoji }));
 function saveCats(type, list) {
   const all = { ...(S.getSettings().categories || {}) };
   all[type] = list;
@@ -446,13 +448,18 @@ on('cm-reset', () => {
 });
 
 // category edit form
-const cf = { key: null, en: '', zh: '', ru: '', kk: '', emoji: '🏷️', bg: SWATCHES[0] };
+const cf = { key: null, en: '', zh: '', ru: '', kk: '', emoji: 'i:tag', bg: SWATCHES[0] };
+// The drawn icon the form currently shows, if any (to mark it in the grid).
+const cfIcon = () => catIconId({ emoji: cf.emoji, icon: cf.icon, defEmoji: cf.defEmoji });
 function openCatForm(key) {
   const c = key ? fullList(cm.type).find((x) => x.key === key) : null;
-  Object.assign(cf, c ? { key: c.key, en: c.en || '', zh: c.zh || '', ru: c.ru || '', kk: c.kk || '', emoji: c.emoji, bg: c.bg } : { key: null, en: '', zh: '', ru: '', kk: '', emoji: '🏷️', bg: SWATCHES[(Math.random() * SWATCHES.length) | 0] });
+  const d = c && CATS[cm.type].find((x) => x.key === c.key);
+  Object.assign(cf, c
+    ? { key: c.key, en: c.en || '', zh: c.zh || '', ru: c.ru || '', kk: c.kk || '', emoji: c.emoji, bg: c.bg, icon: d?.icon, defEmoji: d?.defEmoji }
+    : { key: null, en: '', zh: '', ru: '', kk: '', emoji: 'i:tag', bg: SWATCHES[(Math.random() * SWATCHES.length) | 0], icon: null, defEmoji: null });
   openPage(
     () => (cf.key ? t('editCategory') : t('addCategory')),
-    () => `<div class="cf-preview">${catIcon({ emoji: cf.emoji, bg: cf.bg }, 'ico huge')}<b>${esc(cf[getLang()] || cf.en || cf.zh || cf.ru || cf.kk || '…')}</b></div>
+    () => `<div class="cf-preview">${catIcon({ emoji: cf.emoji, bg: cf.bg, icon: cf.icon, defEmoji: cf.defEmoji }, 'ico huge')}<b>${esc(cf[getLang()] || cf.en || cf.zh || cf.ru || cf.kk || '…')}</b></div>
       <p class="f-label">${t('catNameLabel')}</p>
       <div class="card pad names">
         ${[['en', t('nameEn')], ['zh', t('nameZh')], ['ru', t('nameRu')], ['kk', t('nameKk')]]
@@ -460,6 +467,7 @@ function openCatForm(key) {
           .join('')}
       </div>
       <p class="f-label">${t('icon')}</p>
+      <div class="emoji-grid drawn-grid" style="color:${inkFor(cf.bg)}">${ICON_IDS.map((id) => `<button class="${cfIcon() === id ? 'on' : ''}" data-act="cf-emoji" data-v="i:${id}" aria-label="${id}">${svgIcon(id)}</button>`).join('')}</div>
       <div class="emoji-grid">${EMOJIS.map((e) => `<button class="${cf.emoji === e ? 'on' : ''}" data-act="cf-emoji" data-v="${e}">${e}</button>`).join('')}
         <input class="field emoji-in" placeholder="✏️" maxlength="4" data-act="cf-emoji-in" aria-label="${t('icon')}"></div>
       <p class="f-label">${t('color')}</p>
@@ -530,7 +538,7 @@ function openRecForm(rule) {
     () => (rf.id ? t('editRecurring') : t('addRecurring')),
     () => `${seg('rf-type', rf.type, [['expense', t('expense')], ['income', t('income')]], 'full')}
       <label class="f-label">${t('category')}</label>
-      <select class="field" data-act="rf-cat">${cats(rf.type).map((c) => `<option value="${esc(c.key)}" ${c.key === rf.category ? 'selected' : ''}>${c.initials ? '' : c.emoji} ${esc(catName(c))}</option>`).join('')}</select>
+      <select class="field" data-act="rf-cat">${cats(rf.type).map((c) => `<option value="${esc(c.key)}" ${c.key === rf.category ? 'selected' : ''}>${catEmojiText(c)}${esc(catName(c))}</option>`).join('')}</select>
       <label class="f-label">${t('amount')}</label>
       <div class="two"><input class="field" type="number" inputmode="decimal" min="0" step="0.01" value="${esc(rf.amount)}" data-act="rf-amount" data-focus="rf-amount">
         <select class="field" data-act="rf-cur">${CURRENCIES.map((c) => `<option ${c === rf.currency ? 'selected' : ''}>${c}</option>`).join('')}</select></div>

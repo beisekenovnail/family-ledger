@@ -1,9 +1,9 @@
 // Offline support: the app shell is cached; Supabase API calls always go to the network.
-const VERSION = 'fl-v16';
+const VERSION = 'fl-v17';
 const SHELL = [
   './', './index.html', './styles.css', './config.js', './app.js', './store.js', './i18n.js',
   './categories.js', './rates.js', './util.js', './ai.js', './settings.js', './export.js', './xlsx-import.js',
-  './recurring.js', './lock.js', './extras.js', './manifest.webmanifest',
+  './recurring.js', './lock.js', './extras.js', './caticons.js', './manifest.webmanifest',
   './icons/icon-192.png', './icons/icon-512.png', './icons/apple-touch-icon.png',
   'https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2/dist/umd/supabase.js',
 ];

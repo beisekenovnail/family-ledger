@@ -5,11 +5,12 @@ import { initExtras, budgetAlert, monthSummary, goalsCard, tripsCard, yoyCard, t
 import { CURRENCIES, toUSD, refreshRates } from './rates.js';
 import {
   $, esc, money, big, num, orig, conv, fromMain, mainCur, SYM, pad, nowStr, today, ymNow, addDays, addMonths, daysInMonth, uuid, short,
-  state, setScope, partnerOf, memberName, inScope, cats, cat, catIcon, data, invalidate, totals, tagsFor,
+  state, setScope, partnerOf, memberName, inScope, cats, cat, catIcon, catGlyph, data, invalidate, totals, tagsFor,
   actions, changes, inputs, on, onChangeAct, onInput, hooks, ICONS, toast, seg, scopeSeg,
   openPage, refreshPages, closePage, feature, applyTheme, getPrefs,
 } from './util.js';
 import { openAI } from './ai.js';
+import { svgIcon } from './caticons.js';
 import { viewMe, openCategories, openBudgetEditor, budgetFor } from './settings.js';
 import { runRecurring } from './recurring.js';
 import { initLock } from './lock.js';
@@ -716,7 +717,7 @@ on('cat-bills', (d) => {
   const items = inRange(inScope(data().list), statsRange()).filter((x) => !x.excluded && x.type === d.type && x.category === d.key);
   const c = cat(d.type, d.key);
   openPage(
-    () => `${c.initials ? '' : c.emoji} ${esc(catName(c))}`,
+    () => `${catGlyph(c)} ${esc(catName(c))}`,
     () => `${summaryCard(items)}${groupByDay(items)}`,
   );
 });
@@ -799,7 +800,7 @@ on('budget-edit', () => openBudgetEditor(state.scope));
 on('cat-month', (d) => {
   const items = inScope(data().list).filter((x) => x.date.startsWith(state.month) && x.type === 'expense' && x.category === d.key);
   const c = cat('expense', d.key);
-  openPage(() => `${c.initials ? '' : c.emoji} ${esc(catName(c))} · ${monthLabel(state.month)}`, () => `${summaryCard(items)}${groupByDay(items)}`);
+  openPage(() => `${catGlyph(c)} ${esc(catName(c))} · ${monthLabel(state.month)}`, () => `${summaryCard(items)}${groupByDay(items)}`);
 });
 
 initExtras({ billRow, groupByDay, summaryCard });
@@ -814,7 +815,7 @@ function pickerGroups(type, list) {
   const count = {};
   for (const x of S.all()) if (x.type === type && x.date >= since) count[x.category] = (count[x.category] || 0) + 1;
   const top = list.filter((c) => count[c.key]).sort((a, b) => count[b.key] - count[a.key]).slice(0, 10);
-  if (top.length >= 3) groups.unshift({ id: 'top', emoji: '⭐', en: t('frequent'), items: top });
+  if (top.length >= 3) groups.unshift({ id: 'top', icon: 'star', en: t('frequent'), items: top });
   return groups;
 }
 
@@ -883,7 +884,7 @@ function renderEditor() {
     </div>
     <div class="ed-scroll">
       <div class="grp-row">
-        ${groups.map((g) => `<button class="chip ${g.id === ed.group ? 'on' : ''}" data-act="ed-grp" data-v="${g.id}">${g.emoji} ${esc(catName(g))}</button>`).join('')}
+        ${groups.map((g) => `<button class="chip ${g.id === ed.group ? 'on' : ''}" data-act="ed-grp" data-v="${g.id}">${g.icon ? svgIcon(g.icon) : ''}${esc(catName(g))}</button>`).join('')}
         <button class="chip" data-act="ed-edit-cats">${ICONS.edit} ${t('editCats')}</button>
       </div>
       <div class="cat-grid">

@@ -544,3 +544,10 @@ body.login { background: linear-gradient(170deg, #efe4fb 0%, #fde8ef 45%, var(--
 .primary .spinner { width: 20px; height: 20px; border-color: rgba(255,255,255,.35); border-top-color: #fff; }
 /* a bill's note on its own line, up to two lines, so it can be read in the list */
 .bill .b-note { font-size: 13px; color: var(--muted); line-height: 1.35; margin-top: 1px; display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; overflow-wrap: anywhere; }
+/* drawn category icons */
+.ico.drawn svg { width: 60%; height: 60%; display: block; }
+.ico.drawn { box-shadow: inset 0 0 0 1px color-mix(in srgb, currentColor 10%, transparent); }
+.drawn-grid { margin-bottom: 8px; }
+.drawn-grid button { display: grid; place-items: center; }
+.drawn-grid button svg { width: 26px; height: 26px; }
+.grp-row .chip.on svg { color: currentColor; }
