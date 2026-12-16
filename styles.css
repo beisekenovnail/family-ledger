@@ -562,3 +562,10 @@ body.login { background: linear-gradient(170deg, #efe4fb 0%, #fde8ef 45%, var(--
 .ptr.ready, .ptr.spin { color: var(--accent); }
 .ptr.spin svg { animation: spin .8s linear infinite; }
 .dup.twin { margin: 0 4px 8px; line-height: 1.35; }
+/* the month totals on Bills are buttons: only expenses / only income / all */
+.sum-grid.pick > button { all: unset; box-sizing: border-box; display: block; min-width: 0; text-align: center; padding: 6px 4px; border-radius: 12px; cursor: pointer; transition: background .15s, opacity .15s; -webkit-tap-highlight-color: transparent; }
+.sum-grid.pick > button + button { border-left: 1px solid var(--line); border-radius: 0; }
+.sum-grid.pick > button.on { background: var(--accent-soft); border-radius: 12px; border-left-color: transparent; }
+.sum-grid.pick > button.on + button { border-left-color: transparent; }
+.sum-grid.pick.picked > button:not(.on) { opacity: .45; }
+.sum-grid.pick:not(.picked) > button.on { background: none; }

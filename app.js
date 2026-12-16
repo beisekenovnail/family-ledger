@@ -71,7 +71,17 @@ async function refreshAll() {
   try {
     const v = await swVersion();
     if (v && appVersion && v !== appVersion) {
-      location.reload(); // everything is kept on the phone and in the cloud
+      // a newer version: let its offline worker take over (up to 4 s), then reload.
+      // Everything is kept on the phone and in the cloud.
+      const reg = await navigator.serviceWorker?.getRegistration();
+      if (reg) {
+        await new Promise((r) => {
+          const tm = setTimeout(r, 4000);
+          navigator.serviceWorker.addEventListener('controllerchange', () => (clearTimeout(tm), r()), { once: true });
+          reg.update().catch(r);
+        });
+      }
+      location.reload();
       return 'reload';
     }
   } catch {}
@@ -429,7 +439,8 @@ function searchPanel() {
     }`;
 }
 
-function summaryCard(items, label, plain = false) {
+// pick: on the Bills screen the three totals are buttons that show only expenses, only income, or all
+function summaryCard(items, label, plain = false, pick = null) {
   const tt = totals(items);
   const raw = budgetFor(state.scope, state.month);
   const b = raw && { total: raw.total || Object.values(raw.cats || {}).reduce((s, v) => s + v, 0) };
@@ -442,11 +453,19 @@ function summaryCard(items, label, plain = false) {
   }
   return `<div class="card summary">
     ${label ? `<div class="sum-title">${label}</div>` : ''}
-    <div class="sum-grid">
+    ${
+      pick
+        ? `<div class="sum-grid pick ${pick !== 'all' ? 'picked' : ''}">
+      <button class="${pick === 'expense' ? 'on' : ''}" data-act="sum-type" data-v="expense" aria-pressed="${pick === 'expense'}"><small>${t('expense')}</small><b class="expense">${big(tt.exp)}</b></button>
+      <button class="${pick === 'income' ? 'on' : ''}" data-act="sum-type" data-v="income" aria-pressed="${pick === 'income'}"><small>${t('income')}</small><b class="income">${big(tt.inc)}</b></button>
+      <button class="${pick === 'all' ? 'on' : ''}" data-act="sum-type" data-v="all" aria-pressed="${pick === 'all'}"><small>${t('balance')}</small><b>${big(tt.bal)}</b></button>
+    </div>`
+        : `<div class="sum-grid">
       <div><small>${t('expense')}</small><b class="expense">${big(tt.exp)}</b></div>
       <div><small>${t('income')}</small><b class="income">${big(tt.inc)}</b></div>
       <div><small>${t('balance')}</small><b>${big(tt.bal)}</b></div>
-    </div>
+    </div>`
+    }
     ${budgetBar}
   </div>`;
 }
@@ -500,13 +519,15 @@ function viewBills() {
         }
       </div>`;
   }
-  const items = inScope(data().list).filter((x) => x.date.startsWith(state.month));
+  const all = inScope(data().list).filter((x) => x.date.startsWith(state.month));
+  const pick = state.billsType || 'all';
+  const items = pick === 'all' ? all : all.filter((x) => x.type === pick);
   const calMode = feature('calendar') && state.billsMode === 'calendar';
   return `${header(t('bills'), right, monthNav('month', state.month))}
     <div class="content">
-      ${summaryCard(items)}
+      ${summaryCard(all, '', false, pick)}
       ${budgetAlert()}${monthSummary()}
-      ${calMode ? calendar(items) : items.length ? groupByDay(items) : `<div class="empty">🧾<p>${t('noBills')}</p><button class="primary" data-act="add">＋ ${t('add')}</button></div>`}
+      ${calMode ? calendar(items) : items.length ? groupByDay(items) : `<div class="empty">🧾<p>${t('noBills')}</p>${pick === 'all' ? `<button class="primary" data-act="add">＋ ${t('add')}</button>` : ''}</div>`}
     </div>`;
 }
 
@@ -519,6 +540,12 @@ onChangeAct('month-pick', (el) => {
   if (!el.value) return;
   state.month = el.value;
   state.day = null;
+  renderMain();
+});
+on('sum-type', (d) => {
+  // tap Expense or Income to see only those bills; tap it again (or Balance) to see all
+  state.billsType = d.v === 'all' || state.billsType === d.v ? 'all' : d.v;
+  navigator.vibrate?.(5);
   renderMain();
 });
 on('bills-mode', () => {

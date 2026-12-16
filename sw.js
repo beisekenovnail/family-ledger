@@ -1,5 +1,5 @@
 // Offline support: the app shell is cached; Supabase API calls always go to the network.
-const VERSION = 'fl-v25';
+const VERSION = 'fl-v26';
 const SHELL = [
   './', './index.html', './styles.css', './config.js', './app.js', './store.js', './i18n.js',
   './categories.js', './rates.js', './util.js', './ai.js', './settings.js', './export.js', './xlsx-import.js',
@@ -22,8 +22,12 @@ self.addEventListener('fetch', (e) => {
   const url = new URL(e.request.url);
   if (e.request.method !== 'GET' || url.hostname.endsWith('supabase.co') || url.hostname.includes('er-api.com')) return;
   // Network first, so updates arrive right away; cache when offline.
+  // The app's own files skip the browser's 10-minute cache (they are checked with the server, which is
+  // quick), so a new version shows up at the next opening or pull-to-refresh, without restarting.
+  const own = url.origin === self.location.origin;
+  const req = !own ? e.request : e.request.mode === 'navigate' ? new Request(e.request.url, { cache: 'no-cache', credentials: 'same-origin' }) : new Request(e.request, { cache: 'no-cache' });
   e.respondWith(
-    fetch(e.request)
+    fetch(req)
       .then((res) => {
         if (res.ok) {
           const copy = res.clone();
