@@ -257,7 +257,10 @@ async function send() {
         ? [{ type: 'document', source: { type: 'base64', media_type: 'application/pdf', data: im.pdf } }]
         : im.text
           ? [{ type: 'document', source: { type: 'text', media_type: 'text/plain', data: im.text }, title: im.name }]
-          : im.parts.map((data) => ({ type: 'image', source: { type: 'base64', media_type: 'image/jpeg', data } })),
+          : [
+              ...(im.parts.length > 1 ? [{ type: 'text', text: `(the next ${im.parts.length} pictures are ONE long screenshot cut into overlapping pieces)` }] : []),
+              ...im.parts.map((data) => ({ type: 'image', source: { type: 'base64', media_type: 'image/jpeg', data } })),
+            ],
     ),
     ...(text ? [{ type: 'text', text }] : [{ type: 'text', text: '(see the attached screenshots / files)' }]),
     { type: 'text', text: `(sent ${nowStr()})` }, // the current time, without changing the start of the conversation
