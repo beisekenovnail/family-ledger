@@ -232,7 +232,8 @@ function billRow(x, showDate = false) {
     ${catIcon(c)}
     <div class="mid">
       <div class="t1"><span class="nm">${esc(catName(c))}</span>${x.tag ? `<span class="tag">${esc(x.tag)}</span>` : ''}${x.receipts?.length ? `<i class="clip">${ICONS.clip}</i>` : ''}</div>
-      <div class="t2">${S.CLOUD && S.isPending(x.id) ? `<i class="pend" title="${t('pending')}">⏳</i>` : ''}${showDate ? shortDate(x.date.slice(0, 10)) + ' ' : ''}${x.date.slice(11)}${state.scope === 'all' && p ? ' · ' + p.avatar + ' ' + p.name : ''}${x.note ? ' · ' + esc(x.note) : ''}</div>
+      <div class="t2">${S.CLOUD && S.isPending(x.id) ? `<i class="pend" title="${t('pending')}">⏳</i>` : ''}${showDate ? shortDate(x.date.slice(0, 10)) + ' ' : ''}${x.date.slice(11)}${state.scope === 'all' && p ? ' · ' + p.avatar + ' ' + p.name : ''}</div>
+      ${x.note ? `<div class="b-note">${esc(x.note)}</div>` : ''}
     </div>
     <div class="right">
       <div class="amt ${x.type}">${x.type === 'expense' ? '-' : '+'}${fmtMain(billMain(x))}</div>
@@ -920,7 +921,7 @@ function renderEditor() {
           <select class="cur" data-act="ed-cur" aria-label="${t('currency')}">${curList.map((c) => `<option value="${c}" ${c === ed.currency ? 'selected' : ''}>${SYM[c] || ''} ${c}</option>`).join('')}</select>
           <div class="amount ${ed.type}">${esc(ed.amountExpr || '0')}${converted ? `<small>${converted}</small>` : ''}</div>
         </div>
-        <input class="note" placeholder="${t('note')}" value="${esc(ed.note)}" data-act="ed-note" maxlength="300" enterkeyhint="done">
+        <textarea class="note" rows="1" placeholder="${t('note')}" data-act="ed-note" maxlength="300" enterkeyhint="done">${esc(ed.note)}</textarea>
       </div>
       <div class="keypad">
         ${['7', '8', '9', '⌫', '4', '5', '6', '+', '1', '2', '3', '-', '.', '0', '00', 'ok']
@@ -932,6 +933,8 @@ function renderEditor() {
   $('.ed-scroll', el).scrollTop = scroll;
   const gr = $('.grp-row', el);
   if (gr) gr.scrollLeft = grpScroll;
+  const nt = $('textarea.note', el);
+  if (nt) growNote(nt);
   loadReceiptImages(el);
 }
 
@@ -1093,7 +1096,16 @@ on('ed-delete', () => {
 on('key', (d) => pressKey(d.k));
 onChangeAct('ed-cur', (el) => ((ed.currency = el.value), renderEditor()));
 onChangeAct('ed-img', (el) => addImages([...el.files]));
-onInput('ed-note', (el) => ed && (ed.note = el.value));
+// The note field grows with the text (up to ~5 lines, then scrolls) so a long note stays readable.
+const growNote = (el) => {
+  el.style.height = 'auto';
+  el.style.height = el.scrollHeight + 'px';
+};
+onInput('ed-note', (el) => {
+  if (!ed) return;
+  ed.note = el.value.replace(/\n/g, ' ');
+  growNote(el);
+});
 // The AI chat opens over the editor; close the editor first so the chat is on top.
 const openAIFromAnywhere = () => {
   if (ed) closeEditor();
@@ -1126,7 +1138,10 @@ document.addEventListener('submit', (e) => {
 });
 // Note field: "Done" on the iPhone keyboard just closes the keyboard.
 document.addEventListener('keydown', (e) => {
-  if (e.key === 'Enter' && e.target.dataset?.act === 'ed-note') e.target.blur();
+  if (e.key === 'Enter' && e.target.dataset?.act === 'ed-note') {
+    e.preventDefault(); // no line breaks in a note
+    e.target.blur();
+  }
 });
 
 boot();

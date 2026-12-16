@@ -1,5 +1,5 @@
 // Offline support: the app shell is cached; Supabase API calls always go to the network.
-const VERSION = 'fl-v15';
+const VERSION = 'fl-v16';
 const SHELL = [
   './', './index.html', './styles.css', './config.js', './app.js', './store.js', './i18n.js',
   './categories.js', './rates.js', './util.js', './ai.js', './settings.js', './export.js', './xlsx-import.js',
