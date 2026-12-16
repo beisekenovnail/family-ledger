@@ -6,7 +6,7 @@
 // tools that run here, on the phone's own copy of the data.
 import * as S from './store.js';
 import { t, getLang, catName, allCatNames, monthLabel } from './i18n.js';
-import { CURRENCIES, toUSD } from './rates.js';
+import { CURRENCIES, toUSD, getRates } from './rates.js';
 import {
   state, data, cats, cat, catIcon, esc, money, uuid, nowStr, toast, on, onChangeAct, onInput,
   openPage, refreshPages, closePage, topPage, mainCur, ICONS, orig,
@@ -260,6 +260,7 @@ async function send() {
           : im.parts.map((data) => ({ type: 'image', source: { type: 'base64', media_type: 'image/jpeg', data } })),
     ),
     ...(text ? [{ type: 'text', text }] : [{ type: 'text', text: '(see the attached screenshots / files)' }]),
+    { type: 'text', text: `(sent ${nowStr()})` }, // the current time, without changing the start of the conversation
   ];
   chat.view = chat.view.filter((m) => !m.retry); // a new message replaces the "try again" offer
   chat.view.push({ who: 'me', text, images: chat.images.filter((im) => im.preview).map((im) => im.preview), files: chat.images.filter((im) => !im.preview).map((im) => im.name) });
@@ -271,6 +272,7 @@ async function send() {
     chat.msgs = lastQ?.role === 'user' && !lastQ.content.some((b) => b.type === 'tool_result') ? [lastQ] : [];
     chat.recover = false;
   }
+  if (!chat.msgs.length) chat.ctx = makeCtx();
   // If the last message got no answer (no internet), this one joins it, so nothing is lost.
   const last = chat.msgs[chat.msgs.length - 1];
   if (last?.role === 'user') last.content.push(...content);
@@ -298,15 +300,9 @@ async function run() {
   try {
     for (let round = 0; round < 6; round++) {
       repairChat();
-      const res = await S.askAI({
-        messages: chat.msgs,
-        today: nowStr(),
-        me: state.me,
-        lang: getLang(),
-        mainCurrency: mainCur(),
-        categories: { expense: cats('expense').map((c) => c.key), income: cats('income').map((c) => c.key) },
-        tags: tagHints(),
-      });
+      // The settings part of the request stays exactly the same for the whole conversation:
+      // the AI service refuses a conversation whose beginning changed ("Invalid signature").
+      const res = await S.askAI({ messages: chat.msgs, ...(chat.ctx || (chat.ctx = makeCtx())) });
       if (gen !== chat.gen) return; // cancelled meanwhile
       if (res.error && !res.content?.length) throw new Error(res.error);
       const blocks = res.content || [];
@@ -411,6 +407,20 @@ function repairChat() {
   }
   if (out[0]?.role === 'assistant') out.unshift({ role: 'user', content: [{ type: 'text', text: '…' }] });
   chat.msgs = out;
+}
+
+// Fixed once per conversation (see run): today's date, who is using the app, categories, tags, rates.
+function makeCtx() {
+  const r = getRates();
+  return {
+    today: nowStr().slice(0, 10),
+    me: state.me,
+    lang: getLang(),
+    mainCurrency: mainCur(),
+    categories: { expense: cats('expense').map((c) => c.key), income: cats('income').map((c) => c.key) },
+    tags: tagHints(),
+    rates: Object.fromEntries(CURRENCIES.filter((c) => c !== 'USD').map((c) => [c, Math.round(r[c] * 1e4) / 1e4])),
+  };
 }
 
 function tagHints() {
