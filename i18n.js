@@ -80,7 +80,7 @@ const STRINGS = {
     aiSafe: 'AI asks before every change. Nothing is saved, changed or deleted until you tick it and confirm. Deleted bills go to “Recently deleted”, and every AI action can be undone.',
     planHint: 'Plan the month: enter the income you expect, put some aside, and share the rest between categories.', planIncome: 'Expected income', planSavings: 'Put aside (savings)', planAllocated: 'Planned for categories', planFree: 'Not planned yet', planOverBy: 'Planned {x} more than the income', planApply: 'Use this plan', everyMonth: 'Every month', onlyMonth: 'Only {m}', fromLastMonth: 'Last month: {x}', plan: 'Plan', planVsActual: 'Plan vs actual', incomeGot: 'Income received', savedAmt: 'Saved', useCatSum: '= sum of categories', planned: 'planned',
     aiHistory: 'AI history', undo: 'Undo', undone: 'Undone', aiApply: 'Apply selected', aiApplied: 'Applied', aiNoHistory: 'No AI actions yet', aiBigBatch: 'This changes {n} bills. Continue?',
-    aiAdd: 'Add selected', aiDup: 'Possible duplicate — already in the ledger?', aiNone: 'Nothing to add',
+    aiAdd: 'Add selected', aiDup: 'Possible duplicate — already in the ledger?', aiDupOf: 'Looks already recorded: {what}. Tick it if this is a different purchase.', aiNotTicked: 'not ticked: {n}', aiNone: 'Nothing to add',
     aiLocal: 'AI works when cloud sync is on.', aiAdded: 'Added',
   },
   zh: {
@@ -147,7 +147,7 @@ const STRINGS = {
     aiSafe: 'AI 每次修改前都会询问。只有勾选并确认后才会保存、修改或删除。删除的账单会进入“最近删除”，AI 的每个操作都可以撤销。',
     planHint: '规划本月：填写预计收入，留出存款，再把剩下的分配到各个类别。', planIncome: '预计收入', planSavings: '存起来（储蓄）', planAllocated: '已分配到类别', planFree: '尚未分配', planOverBy: '分配超出收入 {x}', planApply: '适用于', everyMonth: '每个月', onlyMonth: '仅 {m}', fromLastMonth: '上个月：{x}', plan: '计划', planVsActual: '计划与实际', incomeGot: '已收到收入', savedAmt: '已存下', useCatSum: '= 类别合计', planned: '计划',
     aiHistory: 'AI 操作记录', undo: '撤销', undone: '已撤销', aiApply: '应用所选', aiApplied: '已应用', aiNoHistory: '还没有 AI 操作', aiBigBatch: '这会修改 {n} 笔账单。继续吗？',
-    aiAdd: '添加所选', aiDup: '可能重复 — 账本里已有？', aiNone: '没有可添加的', aiLocal: '开启云同步后可使用 AI。', aiAdded: '已添加',
+    aiAdd: '添加所选', aiDup: '可能重复 — 账本里已有？', aiDupOf: '似乎已记录：{what}。如果是另一笔，请勾选。', aiNotTicked: '未勾选：{n}', aiNone: '没有可添加的', aiLocal: '开启云同步后可使用 AI。', aiAdded: '已添加',
   },
   ru: {
     appName: 'Семейный бюджет',
@@ -220,7 +220,7 @@ const STRINGS = {
     aiSafe: 'ИИ спрашивает перед каждым изменением. Ничего не сохраняется, не меняется и не удаляется, пока вы не отметите и не подтвердите. Удалённое попадает в «Недавно удалённые», а любое действие ИИ можно отменить.',
     planHint: 'Спланируйте месяц: укажите ожидаемый доход, сколько отложить, и распределите остальное по категориям.', planIncome: 'Ожидаемый доход', planSavings: 'Отложить (накопления)', planAllocated: 'Распределено по категориям', planFree: 'Ещё не распределено', planOverBy: 'Распределено на {x} больше дохода', planApply: 'План действует', everyMonth: 'Каждый месяц', onlyMonth: 'Только {m}', fromLastMonth: 'В прошлом месяце: {x}', plan: 'План', planVsActual: 'План и факт', incomeGot: 'Получено дохода', savedAmt: 'Отложено', useCatSum: '= сумма категорий', planned: 'план',
     aiHistory: 'История ИИ', undo: 'Отменить', undone: 'Отменено', aiApply: 'Применить выбранное', aiApplied: 'Применено', aiNoHistory: 'ИИ ещё ничего не делал', aiBigBatch: 'Будет изменено записей: {n}. Продолжить?',
-    aiAdd: 'Добавить выбранные', aiDup: 'Возможно, дубликат — уже есть в записях?', aiNone: 'Нечего добавить',
+    aiAdd: 'Добавить выбранные', aiDup: 'Возможно, дубликат — уже есть в записях?', aiDupOf: 'Похоже, уже записано: {what}. Отметьте, если это другая покупка.', aiNotTicked: 'не отмечено: {n}', aiNone: 'Нечего добавить',
     aiLocal: 'ИИ работает при включённой облачной синхронизации.', aiAdded: 'Добавлено',
   },
   kk: {
@@ -294,7 +294,7 @@ const STRINGS = {
     aiSafe: 'ЖИ әр өзгеріс алдында сұрайды. Белгілеп, растамайынша ештеңе сақталмайды, өзгермейді, жойылмайды. Жойылғандар «Жақында жойылғандарға» түседі, ЖИ-дің кез келген әрекетін болдырмауға болады.',
     planHint: 'Айды жоспарлаңыз: күтілетін табысты жазып, жинақты бөліп, қалғанын санаттарға таратыңыз.', planIncome: 'Күтілетін табыс', planSavings: 'Жинаққа салу', planAllocated: 'Санаттарға бөлінді', planFree: 'Әлі бөлінбеген', planOverBy: 'Табыстан {x} артық бөлінді', planApply: 'Жоспар қолданылады', everyMonth: 'Әр ай', onlyMonth: 'Тек {m}', fromLastMonth: 'Өткен айда: {x}', plan: 'Жоспар', planVsActual: 'Жоспар мен нақты', incomeGot: 'Түскен табыс', savedAmt: 'Жиналды', useCatSum: '= санаттар сомасы', planned: 'жоспар',
     aiHistory: 'ЖИ тарихы', undo: 'Болдырмау', undone: 'Болдырылмады', aiApply: 'Таңдалғанды қолдану', aiApplied: 'Қолданылды', aiNoHistory: 'ЖИ әлі ештеңе істемеді', aiBigBatch: '{n} жазба өзгереді. Жалғастыру керек пе?',
-    aiAdd: 'Таңдалғандарды қосу', aiDup: 'Қайталануы мүмкін — бұрын жазылған ба?', aiNone: 'Қосатын ештеңе жоқ',
+    aiAdd: 'Таңдалғандарды қосу', aiDup: 'Қайталануы мүмкін — бұрын жазылған ба?', aiDupOf: 'Бұрын жазылған сияқты: {what}. Басқа сатып алу болса, белгілеңіз.', aiNotTicked: 'белгіленбеген: {n}', aiNone: 'Қосатын ештеңе жоқ',
     aiLocal: 'ЖИ бұлтпен синхрондау қосулы кезде жұмыс істейді.', aiAdded: 'Қосылды',
   },
 };

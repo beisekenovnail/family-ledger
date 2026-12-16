@@ -5,7 +5,7 @@
 // the previous version of each bill so it can be undone. Questions are answered by read-only
 // tools that run here, on the phone's own copy of the data.
 import * as S from './store.js';
-import { t, getLang, catName, allCatNames } from './i18n.js';
+import { t, getLang, catName, allCatNames, monthLabel } from './i18n.js';
 import { CURRENCIES, toUSD } from './rates.js';
 import {
   state, data, cats, cat, catIcon, esc, money, uuid, nowStr, toast, on, onChangeAct, onInput,
@@ -117,10 +117,11 @@ const TOOLS = {
   },
 };
 
+// The recorded bill a draft looks like (same amount within a day), or undefined.
 function isDuplicate(dr) {
   const day = Date.parse(dr.date.slice(0, 10));
   const usd = toUSD(dr.amount, dr.currency);
-  return data().list.some(
+  return data().list.find(
     (x) =>
       x.type === dr.type &&
       (Math.abs(x.amountUSD - usd) < 0.02 || (x.currency === dr.currency && Math.abs(x.amount - dr.amount) < 0.005)) &&
@@ -143,8 +144,12 @@ function toDrafts(entries) {
         currency: okCur(e.currency), amount: Math.round(e.amount * 100) / 100,
         user: S.MEMBERS[e.member] ? e.member : state.me, on: true, saved: false,
       };
-      dr.dup = isDuplicate(dr);
-      if (dr.dup) dr.on = false; // possible duplicates start unticked
+      const same = isDuplicate(dr);
+      dr.dup = !!same;
+      if (same) {
+        dr.on = false; // possible duplicates start unticked
+        dr.dupOf = `${catName(cat(same.type, same.category))} ${orig(same.amount, same.currency)} · ${same.date.slice(5, 10).replace('-', '.')}`;
+      }
       return dr;
     });
 }
@@ -246,6 +251,7 @@ async function run() {
   }, 1000);
   try {
     for (let round = 0; round < 6; round++) {
+      repairChat();
       const res = await S.askAI({
         messages: chat.msgs,
         today: nowStr(),
@@ -258,7 +264,8 @@ async function run() {
       if (gen !== chat.gen) return; // cancelled meanwhile
       if (res.error && !res.content?.length) throw new Error(res.error);
       const blocks = res.content || [];
-      chat.msgs.push({ role: 'assistant', content: blocks });
+      // An empty reply would make every later request fail, so it is kept as a short text.
+      chat.msgs.push({ role: 'assistant', content: blocks.length ? blocks : [{ type: 'text', text: '…' }] });
       const said = blocks.filter((b) => b.type === 'text').map((b) => b.text).join('\n').trim();
       const results = [];
       let drafts = null;
@@ -268,13 +275,16 @@ async function run() {
         let out;
         try {
           if (b.name === 'suggest_bills') {
-            drafts = toDrafts(b.input?.entries);
-            out = `Shown ${drafts.length} draft bill(s) to the user. Nothing is saved until they tick them and tap Add.` +
-              (drafts.some((d) => d.dup) ? ` Possible duplicates (unticked): ${drafts.filter((d) => d.dup).length}.` : '');
+            // the AI may call it once per purchase: all of them go into one list of cards
+            const add = toDrafts(b.input?.entries);
+            drafts = [...(drafts || []), ...add];
+            out = `Shown ${add.length} draft bill(s) to the user. Nothing is saved until they tick them and tap Add.` +
+              (add.some((d) => d.dup) ? ` Possible duplicates (unticked): ${add.filter((d) => d.dup).length}.` : '');
           } else if (b.name === 'propose_changes') {
-            changes = toChanges(b.input);
-            out = `Shown ${changes.length} proposed change(s) to the user for confirmation (${changes.filter((c) => c.kind === 'edit').length} edits, ${changes.filter((c) => c.kind === 'delete').length} deletions). Nothing is changed until they confirm; they can undo later.` +
-              (changes.length ? '' : ' None of the ids matched an existing bill.');
+            const add = toChanges(b.input).filter((c) => !(changes || []).some((x) => x.id === c.id));
+            changes = [...(changes || []), ...add];
+            out = `Shown ${add.length} proposed change(s) to the user for confirmation (${add.filter((c) => c.kind === 'edit').length} edits, ${add.filter((c) => c.kind === 'delete').length} deletions). Nothing is changed until they confirm; they can undo later.` +
+              (add.length ? '' : ' None of the ids matched an existing bill.');
           } else if (TOOLS[b.name]) out = JSON.stringify(TOOLS[b.name](b.input || {}));
           else out = 'Unknown tool';
         } catch (e) {
@@ -285,8 +295,14 @@ async function run() {
       if (said || drafts || changes) chat.view.push({ who: 'ai', text: said, drafts, changes });
       refreshPages();
       scrollDown();
-      if (res.stop_reason !== 'tool_use' || !results.length) break;
+      // Every tool call needs its answer in the conversation, even when the reply was cut short,
+      // or the next question fails.
+      if (!results.length) break;
       chat.msgs.push({ role: 'user', content: results });
+      if (res.stop_reason !== 'tool_use' && res.stop_reason !== 'max_tokens') {
+        chat.msgs.push({ role: 'assistant', content: [{ type: 'text', text: '…' }] });
+        break;
+      }
     }
   } catch (e) {
     if (gen !== chat.gen) return;
@@ -302,6 +318,47 @@ async function run() {
       scrollDown();
     }
   }
+}
+
+// Keeps the conversation in the shape the AI service accepts, whatever happened before
+// (an old version, a cancelled or cut-off answer): no empty messages, user and AI take turns,
+// and every tool call the AI made is followed by its answer.
+function repairChat() {
+  const out = [];
+  for (const m of chat.msgs) {
+    const content = Array.isArray(m.content) ? m.content.filter(Boolean) : [{ type: 'text', text: String(m.content || '') }];
+    if (!content.length) continue;
+    const prev = out[out.length - 1];
+    if (prev && prev.role === m.role) prev.content.push(...content);
+    else out.push({ role: m.role, content: [...content] });
+  }
+  for (let i = 0; i < out.length; i++) {
+    if (out[i].role !== 'assistant') continue;
+    const ids = out[i].content.filter((b) => b.type === 'tool_use').map((b) => b.id);
+    if (!ids.length) continue;
+    let next = out[i + 1];
+    if (!next) out.push((next = { role: 'user', content: [] }));
+    const have = new Set(next.content.filter((b) => b.type === 'tool_result').map((b) => b.tool_use_id));
+    const missing = ids.filter((id) => !have.has(id)).map((id) => ({ type: 'tool_result', tool_use_id: id, content: 'Done.' }));
+    // tool answers go first in the message, before any new text or pictures
+    const results = next.content.filter((b) => b.type === 'tool_result' && ids.includes(b.tool_use_id));
+    next.content = [...results, ...missing, ...next.content.filter((b) => !(b.type === 'tool_result' && ids.includes(b.tool_use_id)))];
+  }
+  // a tool answer whose call is not right before it is dropped
+  for (let i = 0; i < out.length; i++) {
+    if (out[i].role !== 'user') continue;
+    const prevIds = new Set((out[i - 1]?.content || []).filter((b) => b.type === 'tool_use').map((b) => b.id));
+    out[i].content = out[i].content.filter((b) => b.type !== 'tool_result' || prevIds.has(b.tool_use_id));
+    if (!out[i].content.length) out[i].content = [{ type: 'text', text: '…' }];
+  }
+  // The service reads the last 60 messages: a long chat is cut at a question of the user's,
+  // never between a tool call and its answer.
+  while (out.length > 56) {
+    out.shift();
+    while (out.length && (out[0].role !== 'user' || out[0].content.some((b) => b.type === 'tool_result'))) out.shift();
+  }
+  if (out[0]?.role === 'assistant') out.unshift({ role: 'user', content: [{ type: 'text', text: '…' }] });
+  chat.msgs = out;
 }
 
 function tagHints() {
@@ -382,20 +439,21 @@ function draftCard(dr, vi, i) {
   const k = `${vi}:${i}`;
   const sel = (f, opts, cur) =>
     `<select data-act="aid-field" data-k="${k}" data-f="${f}" ${dr.saved ? 'disabled' : ''}>${opts.map(([v, l]) => `<option value="${esc(v)}" ${v === cur ? 'selected' : ''}>${esc(l)}</option>`).join('')}</select>`;
-  const inp = (f, val, extra = '') => `<input class="d-in" value="${esc(val)}" data-act="aid-field" data-k="${k}" data-f="${f}" ${extra} ${dr.saved ? 'disabled' : ''}>`;
+  const inp = (f, val, extra = '', cls = '') => `<input class="d-in ${cls}" value="${esc(val)}" data-act="aid-field" data-k="${k}" data-f="${f}" ${extra} ${dr.saved ? 'disabled' : ''}>`;
+  // the tick and the icon stand in one narrow column, so the fields get the width (nothing is cut off)
   return `<div class="draft ${dr.on ? '' : 'off'} ${dr.saved ? 'saved' : ''}">
-    ${dr.saved ? '<span class="check">✓</span>' : `<input type="checkbox" ${dr.on ? 'checked' : ''} data-act="aid-toggle" data-k="${k}">`}
-    ${catIcon(c)}
+    <div class="d-side">${dr.saved ? '<span class="check">✓</span>' : `<input type="checkbox" ${dr.on ? 'checked' : ''} data-act="aid-toggle" data-k="${k}">`}
+    ${catIcon(c)}</div>
     <div class="d-grid">
-      ${sel('category', list.map((x) => [x.key, catName(x)]), dr.category)}
-      ${sel('type', [['expense', t('expense')], ['income', t('income')]], dr.type)}
+      <div class="wide">${sel('category', list.map((x) => [x.key, catName(x)]), dr.category)}</div>
       ${inp('amount', dr.amount, 'type="number" step="0.01" inputmode="decimal"')}
       ${sel('currency', CURRENCIES.map((x) => [x, x]), dr.currency)}
-      ${inp('date', dr.date, 'type="text" class="d-in wide"')}
+      ${sel('type', [['expense', t('expense')], ['income', t('income')]], dr.type)}
       ${sel('user', Object.values(S.MEMBERS).map((p) => [p.id, p.avatar + ' ' + p.name]), dr.user)}
-      ${inp('tag', dr.tag, `placeholder="${t('tagCol')}"`)}
+      ${inp('date', dr.date, 'type="text"', 'wide')}
+      ${inp('tag', dr.tag, `placeholder="${t('tagCol')}"`, 'wide')}
       <input class="d-in wide" placeholder="${t('note')}" value="${esc(dr.note)}" data-act="aid-field" data-k="${k}" data-f="note" ${dr.saved ? 'disabled' : ''}>
-      ${dr.dup ? `<div class="wide dup">⚠️ ${t('aiDup')}</div>` : ''}
+      ${dr.dup ? `<div class="wide dup">⚠️ ${dr.dupOf ? t('aiDupOf', { what: esc(dr.dupOf) }) : t('aiDup')}</div>` : ''}
     </div>
   </div>`;
 }
@@ -520,7 +578,10 @@ on('aid-save', (d) => {
     x.saved = true;
   }
   if (items.length) (m.logIds ||= []).push(logAction(`＋ ${items.length}`, items));
-  toast(`✅ ${t('aiAdded')}: ${chosen.length}`);
+  // say plainly what was left out and where the new bills went
+  const left = m.drafts.filter((x) => !x.saved).length;
+  const months = [...new Set(items.map((it) => it.after.date.slice(0, 7)))].filter((ym) => ym !== state.month);
+  toast(`✅ ${t('aiAdded')}: ${chosen.length}` + (left ? ` · ${t('aiNotTicked', { n: left })}` : '') + (months.length ? ` · ${months.map((ym) => monthLabel(ym)).join(', ')}` : ''));
   refreshPages();
 });
 on('aic-toggle', (d) => {

@@ -404,7 +404,8 @@ body.login { background: linear-gradient(170deg, #efe4fb 0%, #fde8ef 45%, var(--
 .b-imgs img { width: 88px; height: 88px; object-fit: cover; border-radius: 12px; }
 .drafts { display: flex; flex-direction: column; gap: 8px; margin: 8px 0; }
 .draft { display: flex; gap: 10px; align-items: flex-start; background: var(--card2); border-radius: 14px; padding: 10px; }
-.draft input[type=checkbox] { width: 24px; height: 24px; accent-color: var(--accent); flex: none; margin-top: 8px; }
+.draft .d-side { display: flex; flex-direction: column; align-items: center; gap: 8px; flex: none; width: 36px; }
+.draft input[type=checkbox] { width: 24px; height: 24px; accent-color: var(--accent); flex: none; margin-top: 6px; }
 .draft .check { width: 24px; color: var(--inc); font-weight: 800; font-size: 18px; text-align: center; margin-top: 8px; }
 .draft .ico { width: 36px; height: 36px; font-size: 19px; margin-top: 2px; }
 .draft select, .draft input.d-in { border: 1px solid var(--line); border-radius: 9px; padding: 7px 8px; font-size: 14px; background: var(--card); min-width: 0; width: 100%; min-height: 36px; }
