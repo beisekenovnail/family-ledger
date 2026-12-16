@@ -357,7 +357,7 @@ body.login { background: linear-gradient(170deg, #efe4fb 0%, #fde8ef 45%, var(--
 .chip.picker svg { color: var(--accent); }
 .tag-row, .date-row, .ed-actions { display: flex; gap: 7px; overflow-x: auto; padding: 4px 2px 6px; scrollbar-width: none; }
 .tag-row::-webkit-scrollbar, .date-row::-webkit-scrollbar, .ed-actions::-webkit-scrollbar { display: none; }
-.date-row { gap: 5px; }
+.date-row { gap: 4px; }
 .date-row .chip { padding: 6px 9px; font-size: 13.5px; gap: 4px; }
 .date-row .chip svg { width: 15px; height: 15px; }
 .tag-row .chip { background: var(--accent-soft); color: var(--accent-text); border-color: transparent; padding: 6px 12px; font-size: 13.5px; min-height: 32px; }
@@ -582,3 +582,14 @@ body.login { background: linear-gradient(170deg, #efe4fb 0%, #fde8ef 45%, var(--
 .dup-acts .link { font-size: 13.5px; padding: 4px 0; min-height: 30px; }
 .dup-ok { display: block; width: calc(100% - 28px); margin: 6px 14px 0; }
 .note-tr { color: var(--muted); font-size: 13px; padding: 0 14px 10px; line-height: 1.35; }
+.rec-toggle { width: 100%; margin-top: 14px; display: flex; justify-content: space-between; align-items: center; }
+.rec-months { display: grid; grid-template-columns: 1fr 1fr; gap: 6px 10px; margin-top: 8px; }
+.rec-m { display: flex; align-items: center; gap: 6px; font-size: 14px; }
+.rec-m span { width: 58px; flex: none; line-height: 1.1; text-transform: capitalize; }
+.rec-m small { display: block; color: var(--muted); font-size: 11px; }
+.rec-m .field { flex: 1; min-width: 0; margin: 0; padding: 8px 10px; text-align: right; }
+.rec-hint { margin: 6px 4px 0; }
+.change.rec .t2 + .t2 { margin-top: 1px; }
+.date-row .chip.rep { padding: 6px 8px; }
+.rep-on { font-size: 13px; color: var(--accent-text); background: var(--accent-soft); border-radius: 10px; padding: 6px 10px; margin: 0 2px 6px; }
+.change.rec .nm.wrap { white-space: normal; overflow: visible; text-overflow: clip; }

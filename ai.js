@@ -5,13 +5,14 @@
 // the previous version of each bill so it can be undone. Questions are answered by read-only
 // tools that run here, on the phone's own copy of the data.
 import * as S from './store.js';
-import { t, getLang, catName, allCatNames, monthLabel } from './i18n.js';
+import { t, getLang, catName, allCatNames, monthLabel, shortDate } from './i18n.js';
 import { CURRENCIES, toUSD, getRates } from './rates.js';
 import {
   state, data, cats, cat, catIcon, esc, money, uuid, nowStr, toast, on, onChangeAct, onInput,
   openPage, refreshPages, closePage, topPage, mainCur, ICONS, orig,
 } from './util.js';
 import { fileToText, isSheet, isWord, isText } from './docread.js';
+import { cleanRule, nextDate, amountFor, runRecurring } from './recurring.js';
 
 let chat = null; // { msgs: [{role, content}], view: [...], busy, images }
 
@@ -114,7 +115,15 @@ const TOOLS = {
         };
       })
       .sort((a, b) => b.from.localeCompare(a.from));
-    return { month: ym, budgets, no_budget_set: !budgets.length, goals, trips };
+    const recurring = (S.getSettings().recurring || []).map((r) => {
+      const nx = nextDate(r);
+      return {
+        id: r.id, name: r.note || r.category, type: r.type, category: r.category, usual_amount: r.amount, currency: r.currency, member: r.user,
+        freq: r.freq, start: r.start, end: r.end || null, paused: !!r.paused, next_date: r.paused ? null : nx || null,
+        next_amount: nx ? amountFor(r, nx) : null, planned_month_amounts: r.amounts || {},
+      };
+    });
+    return { month: ym, budgets, no_budget_set: !budgets.length, goals, trips, recurring };
   },
 };
 
@@ -189,6 +198,54 @@ function toDrafts(entries) {
       if (markDup(dr)?.strong) dr.on = false; // likely duplicates start unticked
       return dr;
     });
+}
+
+// propose_recurring → cards for new / changed / paused / deleted recurring bills (saved only on Save)
+function toRecs(input) {
+  const rules = S.getSettings().recurring || [];
+  const out = [];
+  for (const it of Array.isArray(input?.items) ? input.items.slice(0, 30) : []) {
+    const action = ['add', 'update', 'pause', 'resume', 'delete'].includes(it?.action) ? it.action : null;
+    if (!action) continue;
+    const before = action === 'add' ? null : rules.find((r) => r.id === it.id);
+    if (action !== 'add' && !before) continue;
+    const f = {};
+    for (const k of ['type', 'category', 'amount', 'currency', 'freq', 'start', 'end', 'note', 'tag']) if (it[k] !== undefined) f[k] = it[k];
+    if (it.member && S.MEMBERS[it.member]) f.user = it.member;
+    if (Array.isArray(it.amounts)) f.amounts = { ...(before?.amounts || {}), ...Object.fromEntries(it.amounts.map((a) => [String(a.month).slice(0, 7), a.amount])) };
+    let after;
+    if (action === 'add') {
+      after = cleanRule({ user: state.me, ...f, id: uuid() });
+      if (!cats(after.type, { all: true }).some((c) => c.key === after.category)) after.category = cats(after.type)[0].key;
+      if (!S.MEMBERS[after.user]) after.user = state.me;
+      if (!(after.amount > 0) && !Object.values(after.amounts).some((v) => v > 0)) continue;
+    } else if (action === 'update') after = cleanRule(f, before);
+    else after = { ...before, paused: action === 'pause' ? true : action === 'resume' ? false : before.paused };
+    out.push({ action, before, after, on: true, done: false });
+  }
+  return out;
+}
+function recCard(rc, vi, i) {
+  const r = rc.after;
+  const c = cat(r.type, r.category);
+  const k = `${vi}:${i}`;
+  const freq = { monthly: t('monthly'), weekly: t('weekly'), yearly: t('yearly') }[r.freq];
+  const nx = nextDate(r);
+  const label = { add: t('recNew'), update: t('recChange'), pause: t('pause'), resume: t('resume'), delete: t('delete') }[rc.action];
+  const planned = Object.entries(r.amounts || {}).filter(([ym]) => ym >= nowStr().slice(0, 7)).sort().slice(0, 8);
+  const was = rc.before && rc.action === 'update' && (rc.before.amount !== r.amount || rc.before.currency !== r.currency)
+    ? `<div><span>${t('amount')}</span> <s>${orig(rc.before.amount, rc.before.currency)}</s> → <b>${orig(r.amount, r.currency)}</b></div>` : '';
+  const sd = (d) => shortDate(d) + (d.slice(0, 4) !== nowStr().slice(0, 4) ? ' ' + d.slice(0, 4) : '');
+  return `<div class="draft change rec ${rc.action === 'delete' ? 'delete' : ''} ${rc.on ? '' : 'off'} ${rc.done ? 'saved' : ''}">
+    ${rc.done ? '<span class="check">✓</span>' : `<input type="checkbox" ${rc.on ? 'checked' : ''} data-act="air-toggle" data-k="${k}">`}
+    ${catIcon(c)}
+    <div class="mid">
+      <div class="t1"><span class="nm wrap">🔁 ${esc(r.note || catName(c))}</span><b class="ch-amt">${r.amount > 0 ? (r.type === 'expense' ? '-' : '+') + orig(r.amount, r.currency) : ''}</b></div>
+      <div class="t2">${label} · ${freq} · ${esc(catName(c))} · ${S.MEMBERS[r.user]?.avatar || ''}</div>
+      <div class="t2">${r.paused || rc.action === 'delete' ? '' : nx ? `${t('nextOn')} ${sd(nx)}` : t('recEnded')}${r.end ? ' · ' + t('recUntil', { date: sd(r.end) }) : ''}</div>
+      ${planned.length || was ? `<div class="diffs">${was}${planned.map(([ym, v]) => `<div><span>${esc(monthLabel(ym))}</span> <b>${v > 0 ? orig(v, r.currency) : t('recSkip')}</b></div>`).join('')}</div>` : ''}
+    </div>
+  </div>`;
 }
 
 // ---------- AI action log (undo) ----------
@@ -325,6 +382,7 @@ async function run() {
       const results = [];
       let drafts = null;
       let changes = null;
+      let recs = null;
       for (const b of blocks) {
         if (b.type !== 'tool_use') continue;
         let out;
@@ -346,6 +404,11 @@ async function run() {
             changes = [...(changes || []), ...add];
             out = `Shown ${add.length} proposed change(s) to the user for confirmation (${add.filter((c) => c.kind === 'edit').length} edits, ${add.filter((c) => c.kind === 'delete').length} deletions). Nothing is changed until they confirm; they can undo later.` +
               (add.length ? '' : ' None of the ids matched an existing bill.');
+          } else if (b.name === 'propose_recurring') {
+            const add = toRecs(b.input);
+            recs = [...(recs || []), ...add];
+            out = `Shown ${add.length} recurring bill proposal(s) to the user. Nothing changes until they tap Save; afterwards they can edit them in Me → Recurring bills.` +
+              (add.length ? '' : ' None was valid (an unknown id, or no amount).');
           } else if (TOOLS[b.name]) out = JSON.stringify(TOOLS[b.name](b.input || {}));
           else out = 'Unknown tool';
         } catch (e) {
@@ -353,7 +416,7 @@ async function run() {
         }
         results.push({ type: 'tool_result', tool_use_id: b.id, content: out });
       }
-      if (said || drafts || changes) chat.view.push({ who: 'ai', text: said, drafts, changes });
+      if (said || drafts || changes || recs) chat.view.push({ who: 'ai', text: said, drafts, changes, recs });
       refreshPages();
       scrollDown();
       // Every tool call needs its answer in the conversation, even when the reply was cut short,
@@ -612,6 +675,8 @@ function render() {
           ${m.drafts.some((d) => !d.saved) ? `<button class="primary wide-btn" data-act="aid-save" data-v="${vi}" ${pending ? '' : 'disabled'}>${t('aiAdd')} (${pending})</button>` : ''}` : ''}
         ${m.changes ? `<div class="drafts">${m.changes.map((ch, i) => changeCard(ch, vi, i)).join('')}</div>
           ${m.changes.some((c) => !c.done) && m.changes.length ? `<button class="primary wide-btn" data-act="aic-apply" data-v="${vi}" ${m.changes.some((c) => c.on && !c.done) ? '' : 'disabled'}>${t('aiApply')} (${m.changes.filter((c) => c.on && !c.done).length})</button>` : ''}` : ''}
+        ${m.recs?.length ? `<div class="drafts">${m.recs.map((rc, i) => recCard(rc, vi, i)).join('')}</div>
+          ${m.recs.some((c) => !c.done) ? `<button class="primary wide-btn" data-act="air-apply" data-v="${vi}" ${m.recs.some((c) => c.on && !c.done) ? '' : 'disabled'}>${t('save')} (${m.recs.filter((c) => c.on && !c.done).length})</button>` : ''}` : ''}
         ${m.logIds?.length ? m.logIds.map((id) => undoBtn(id)).join('') : ''}
       </div>`;
     })
@@ -726,6 +791,28 @@ on('aic-apply', (d) => {
   const edits = chosen.filter((c) => c.kind === 'edit').length;
   (m.logIds ||= []).push(logAction(`✎ ${edits} · 🗑 ${chosen.length - edits}`, items));
   refreshPages();
+});
+on('air-toggle', (d) => {
+  const [vi, i] = d.k.split(':').map(Number);
+  const rc = chat.view[vi].recs[i];
+  rc.on = !rc.on;
+  refreshPages();
+});
+on('air-apply', async (d) => {
+  const m = chat.view[Number(d.v)];
+  const chosen = m.recs.filter((c) => c.on && !c.done);
+  if (!chosen.length) return;
+  let rules = [...(S.getSettings().recurring || [])];
+  for (const rc of chosen) {
+    if (rc.action === 'add') rules.push(rc.after);
+    else if (rc.action === 'delete') rules = rules.filter((r) => r.id !== rc.after.id); // bills already added stay
+    else rules = rules.map((r) => (r.id === rc.after.id ? rc.after : r));
+    rc.done = true;
+  }
+  S.saveSetting('recurring', rules);
+  refreshPages();
+  const n = await runRecurring();
+  toast(`🔁 ${t('recSaved')}: ${chosen.length}` + (n ? ` · ${t('recurringAdded')}: ${n}` : ''));
 });
 on('ai-undo', (d) => {
   undoAction(d.id);

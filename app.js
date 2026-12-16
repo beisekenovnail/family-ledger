@@ -13,7 +13,7 @@ import { openAI } from './ai.js';
 import { shown, translationOf } from './translate.js';
 import { svgIcon } from './caticons.js';
 import { viewMe, openCategories, openBudgetEditor, budgetFor } from './settings.js';
-import { runRecurring } from './recurring.js';
+import { runRecurring, cleanRule, nextDate } from './recurring.js';
 import { initLock } from './lock.js';
 import './export.js';
 
@@ -1041,9 +1041,11 @@ function renderEditor() {
         <label class="chip picker ${day !== today() ? 'on' : ''}">${ICONS.cal}<span>${shortDate(day)}${day.slice(0, 4) !== today().slice(0, 4) ? ' ' + day.slice(0, 4) : ''}</span><input type="date" value="${day}" data-act="ed-date" aria-label="${t('date')}"></label>
         <label class="chip picker"><span>🕐 ${ed.date.slice(11)}</span><input type="time" value="${ed.date.slice(11)}" data-act="ed-time" aria-label="${t('time')}"></label>
         <button class="chip" data-act="ed-user"><span class="avatar xs" style="background:${p.bg}">${p.avatar}</span>${p.name}</button>
+        ${!ed.original ? `<button class="chip rep ${ed.repeat ? 'on' : ''}" data-act="ed-repeat" aria-label="${t('monthly')}" title="${t('monthly')}">🔁</button>` : ''}
         ${ed.excluded ? `<button class="chip on" data-act="ed-excl">🚫 ${t('exclude')}</button>` : ''}
         ${tr ? `<button class="chip ${ed.trip === tr.id ? 'on' : ''}" data-act="ed-trip" data-v="${tr.id}">${esc(tr.emoji)} ${esc(tr.name)}</button>` : ''}
       </div>
+      ${ed.repeat && !ed.original ? `<div class="rep-on">🔁 ${esc(t('recEvery', { d: Number(day.slice(8)) }))}</div>` : ''}
       ${twin ? `<div class="dup twin">⚠️ ${esc(t('famTwin', { what: twinText(twin) }))}</div>` : ''}
       <div class="amount-box">
         <div class="amount-row">
@@ -1107,6 +1109,21 @@ function saveEditor() {
   if (!ed.category) return toast(t('pickCategory'));
   if (!(amount > 0)) return toast(t('enterAmount'));
   const o = ed.original;
+  if (!o && ed.repeat) {
+    // "every month": a recurring rule; its first bill (this one) is added by the rule itself
+    const rule = cleanRule({
+      id: uuid(), type: ed.type, category: ed.category, amount, currency: ed.currency, user: ed.user, freq: 'monthly',
+      start: ed.date.slice(0, 10), time: ed.date.slice(11, 16), tag: ed.tag, note: ed.note,
+    });
+    S.saveSetting('recurring', [...(S.getSettings().recurring || []), rule]);
+    state.month = ed.date.slice(0, 7);
+    closeEditor();
+    runRecurring().then(() => {
+      const nx = nextDate(rule);
+      toast('🔁 ' + t('recCreated', { date: nx ? shortDate(nx) : '—' }));
+    });
+    return;
+  }
   let amountUSD = toUSD(amount, ed.currency);
   if (o && o.currency === ed.currency && o.amount === amount) amountUSD = o.amountUSD; // keep the historical rate
   S.save({
@@ -1165,6 +1182,10 @@ on('ed-cat', (d) => {
   renderEditor();
 });
 on('ed-edit-cats', () => openCategories(ed.type));
+on('ed-repeat', () => {
+  ed.repeat = !ed.repeat;
+  renderEditor();
+});
 on('ed-trip', (d) => {
   ed.trip = ed.trip === d.v ? '' : d.v;
   renderEditor();

@@ -1,6 +1,6 @@
 // "Me" tab: a short settings list. Every extra feature lives on its own page here.
 import * as S from './store.js';
-import { t, getLang, setLang, LANGS, catName, monthLabel } from './i18n.js';
+import { t, getLang, setLang, LANGS, catName, monthLabel, shortMonth, shortDate } from './i18n.js';
 import { CATS, SWATCHES, EMOJIS } from './categories.js';
 import { CURRENCIES, getRates, ratesUpdated, refreshRates, toUSD } from './rates.js';
 import {
@@ -9,7 +9,7 @@ import {
 } from './util.js';
 import { pinEnabled, setPin, clearPin } from './lock.js';
 import { svgIcon, inkFor, ICON_IDS } from './caticons.js';
-import { nextDate, runRecurring } from './recurring.js';
+import { nextDate, runRecurring, upcoming, amountFor, cleanRule } from './recurring.js';
 import { openExport } from './export.js';
 import { openAIHistory } from './ai.js';
 import { shown } from './translate.js';
@@ -567,15 +567,16 @@ on('pg-recurring', () =>
     () => t('recurring'),
     () => {
       const rules = S.getSettings().recurring || [];
-      const freqName = { monthly: t('monthly'), weekly: t('weekly'), yearly: t('yearly') };
+      const freqName = { monthly: t('freqM'), weekly: t('freqW'), yearly: t('freqY') };
       return `${rules.length ? '' : `<div class="empty small">🔁<p class="t2">${t('noRecurring')}</p></div>`}
       ${rules.length ? `<div class="card list">${rules
         .map((r) => {
           const c = cat(r.type, r.category);
+          const nx = nextDate(r);
           return `<div class="bill ${r.paused ? 'excluded' : ''}" data-act="rec-edit" data-id="${r.id}">${catIcon(c)}<div class="mid">
             <div class="t1"><span class="nm">${esc(r.note || catName(c))}</span></div>
-            <div class="t2">${freqName[r.freq]} · ${r.paused ? t('paused') : `${t('nextOn')} ${nextDate(r)}`} · ${S.MEMBERS[r.user]?.avatar || ''}</div></div>
-            <div class="right"><div class="amt ${r.type}">${r.type === 'expense' ? '-' : '+'}${SYM[r.currency] || ''}${r.amount}</div></div></div>`;
+            <div class="t2">${S.MEMBERS[r.user]?.avatar || ''} ${freqName[r.freq]} · ${r.paused ? t('paused') : nx ? `→ ${shortDate(nx)}${nx.slice(0, 4) !== today().slice(0, 4) ? ' ' + nx.slice(0, 4) : ''}` : t('recEnded')}</div></div>
+            <div class="right"><div class="amt ${r.type}">${r.type === 'expense' ? '-' : '+'}${orig(nx ? amountFor(r, nx) : r.amount, r.currency)}</div></div></div>`;
         })
         .join('')}</div>` : ''}`;
     },
@@ -585,8 +586,8 @@ on('pg-recurring', () =>
 const rf = {};
 function openRecForm(rule) {
   Object.assign(rf, rule
-    ? { ...rule, amount: String(rule.amount) }
-    : { id: null, type: 'expense', category: cats('expense')[0].key, amount: '', currency: getPrefs().defaultCurrency || 'USD', user: state.me, freq: 'monthly', start: today(), tag: '', note: '', paused: false });
+    ? { ...rule, amount: String(rule.amount || ''), amounts: { ...(rule.amounts || {}) }, end: rule.end || '' }
+    : { id: null, type: 'expense', category: cats('expense')[0].key, amount: '', currency: getPrefs().defaultCurrency || 'USD', user: state.me, freq: 'monthly', start: today(), end: '', tag: '', note: '', paused: false, amounts: {} });
   openPage(
     () => (rf.id ? t('editRecurring') : t('addRecurring')),
     () => `${seg('rf-type', rf.type, [['expense', t('expense')], ['income', t('income')]], 'full')}
@@ -598,9 +599,10 @@ function openRecForm(rule) {
       <label class="f-label">${t('paidBy')}</label>
       ${seg('rf-user', rf.user, Object.values(S.MEMBERS).map((p) => [p.id, `${p.avatar} ${p.name}`]), 'full')}
       <label class="f-label">${t('frequency')}</label>
-      ${seg('rf-freq', rf.freq, [['weekly', t('weekly')], ['monthly', t('monthly')], ['yearly', t('yearly')]], 'full small')}
-      <label class="f-label">${t('startDate')}</label>
-      <input class="field" type="date" value="${rf.start}" data-act="rf-start">
+      ${seg('rf-freq', rf.freq, [['weekly', t('freqW')], ['monthly', t('freqM')], ['yearly', t('freqY')]], 'full small')}
+      <div class="two"><label class="f-label">${t('startDate')}<input class="field" type="date" value="${rf.start}" data-act="rf-start"></label>
+        <label class="f-label">${t('recEnd')}<input class="field" type="date" value="${rf.end || ''}" min="${rf.start}" data-act="rf-end"></label></div>
+      ${monthAmounts()}
       <label class="f-label">${t('note')}</label>
       <input class="field" value="${esc(rf.note)}" data-act="rf-note" data-focus="rf-note" maxlength="100">
       <label class="f-label">${t('tagCol')}</label>
@@ -609,24 +611,57 @@ function openRecForm(rule) {
     { footer: () => `<button class="primary wide-btn" data-act="rf-save">${t('save')}</button>` },
   );
 }
+// The next 12 due dates with their amounts: a different amount can be planned for any of them
+// (empty = the usual amount, 0 = skip that time).
+function monthAmounts() {
+  const rule = cleanRule({ ...rf, amount: Number(rf.amount) || 0 });
+  const dates = upcoming(rule, 12, true);
+  if (!dates.length) return '';
+  const seen = new Set();
+  const months = dates.map((d) => d.slice(0, 7)).filter((ym) => !seen.has(ym) && seen.add(ym));
+  const set = months.filter((ym) => rf.amounts?.[ym] !== undefined).length;
+  const open = rf.monthsOpen || set > 0;
+  const head = `<button class="secondary rec-toggle" data-act="rf-months">📅 ${t('recAmounts')}${set ? ` · ${set}` : ''}<span>${open ? '▾' : '›'}</span></button>`;
+  if (!open) return head;
+  let year = '';
+  return `${head}
+    <div class="rec-months">${months
+      .map((ym) => {
+        const v = rf.amounts?.[ym];
+        const y = ym.slice(0, 4);
+        const lab = `${esc(shortMonth(ym))}${y !== year && (year = y) ? ` <small>${y}</small>` : ''}`;
+        return `<label class="rec-m"><span>${lab}</span><input class="field" type="number" inputmode="decimal" min="0" step="0.01" placeholder="${esc(rf.amount || '—')}" value="${v ?? ''}" data-act="rf-month" data-v="${ym}" data-focus="rf-m-${ym}"></label>`;
+      })
+      .join('')}</div>
+    <p class="t2 small rec-hint">${t('recAmountsHint')}</p>`;
+}
+on('rf-months', () => ((rf.monthsOpen = !rf.monthsOpen), refreshPages()));
+onInput('rf-month', (el) => {
+  rf.amounts ||= {};
+  if (el.value === '') delete rf.amounts[el.dataset.v];
+  else rf.amounts[el.dataset.v] = Number(el.value);
+});
+onChangeAct('rf-end', (el) => ((rf.end = el.value || ''), refreshPages()));
 on('rec-new', () => openRecForm(null));
 on('rec-edit', (d) => openRecForm((S.getSettings().recurring || []).find((r) => r.id === d.id)));
 on('rf-type', (d) => ((rf.type = d.v), (rf.category = cats(d.v)[0].key), refreshPages()));
 onChangeAct('rf-cat', (el) => (rf.category = el.value));
-onInput('rf-amount', (el) => (rf.amount = el.value));
+onInput('rf-amount', (el) => {
+  rf.amount = el.value;
+  document.querySelectorAll('[data-act=rf-month]').forEach((x) => (x.placeholder = el.value || '—'));
+});
 onChangeAct('rf-cur', (el) => (rf.currency = el.value));
 on('rf-user', (d) => ((rf.user = d.v), refreshPages()));
 on('rf-freq', (d) => ((rf.freq = d.v), refreshPages()));
-onChangeAct('rf-start', (el) => el.value && (rf.start = el.value));
+onChangeAct('rf-start', (el) => el.value && ((rf.start = el.value), refreshPages()));
 onInput('rf-note', (el) => (rf.note = el.value));
 onInput('rf-tag', (el) => (rf.tag = el.value));
 function saveRules(fn) {
   S.saveSetting('recurring', fn([...(S.getSettings().recurring || [])]));
 }
 on('rf-save', async () => {
-  const amount = Math.round(Number(rf.amount) * 100) / 100;
-  if (!(amount > 0)) return toast(t('enterAmount'));
-  const rule = { id: rf.id || uuid(), type: rf.type, category: rf.category, amount, currency: rf.currency, user: rf.user, freq: rf.freq, start: rf.start, tag: rf.tag.trim(), note: rf.note.trim(), paused: rf.paused };
+  const rule = cleanRule({ ...rf, id: rf.id || uuid() });
+  if (!(rule.amount > 0) && !Object.values(rule.amounts).some((v) => v > 0)) return toast(t('enterAmount'));
   saveRules((list) => (rf.id ? list.map((r) => (r.id === rf.id ? rule : r)) : [...list, rule]));
   closePage();
   const n = await runRecurring();
