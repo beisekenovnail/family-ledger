@@ -4,7 +4,7 @@ import { t, getLang, setLang, LANGS, catName, monthLabel } from './i18n.js';
 import { CATS, SWATCHES, EMOJIS } from './categories.js';
 import { CURRENCIES, getRates, ratesUpdated, refreshRates, toUSD } from './rates.js';
 import {
-  $, esc, money, conv, addMonths, inScope, fromMain, mainCur, SYM, today, uuid, state, memberName, cats, cat, catIcon, catIconId, catEmojiText, data, ICONS,
+  $, esc, money, orig, conv, addMonths, inScope, fromMain, mainCur, SYM, today, uuid, state, memberName, cats, cat, catIcon, catIconId, catEmojiText, data, ICONS,
   on, onChangeAct, onInput, hooks, openPage, refreshPages, closePage, seg, toast, download, getPrefs, setPref, applyTheme, feature,
 } from './util.js';
 import { pinEnabled, setPin, clearPin } from './lock.js';
@@ -48,6 +48,7 @@ export function viewMe() {
       ${row('pg-categories', '🏷️', t('categories'))}
       ${row('budget-edit-all', '🎯', t('budget'))}
       ${row('pg-recurring', '🔁', t('recurring'), String((S.getSettings().recurring || []).length || ''))}
+      ${row('pg-dups', '👯', t('dupsTitle'), String(S.lookAlikePairs().length || ''))}
       ${row('pg-export', '📊', t('excelIO'))}
     </div>
     <div class="group">
@@ -73,6 +74,57 @@ on('sign-out', async () => {
   hooks.signedOut?.();
 });
 on('pg-export', () => openExport());
+
+// ---------- similar bills: the same money maybe recorded twice ----------
+const dupKind = (a, b) =>
+  a.user === b.user ? 'dupsKindSame' : S.SPOUSE_CATS.includes(a.category) !== S.SPOUSE_CATS.includes(b.category) ? 'dupsKindSpouse' : 'dupsKindBoth';
+function dupBill(x) {
+  const c = cat(x.type, x.category);
+  const own = x.currency !== mainCur() ? `<small>${money(x.amountUSD)}</small>` : '';
+  return `<div class="bill dup-bill">${catIcon(c)}<div class="mid">
+      <div class="t1"><span class="nm">${esc(catName(c))}</span>${x.tag ? `<span class="tag">${esc(x.tag)}</span>` : ''}</div>
+      <div class="t2">${x.date.slice(5, 16).replace('-', '.')} · ${esc(memberName(x.user))}${x.note ? ' · ' + esc(x.note) : ''}</div>
+      <div class="dup-acts"><button class="link" data-act="dup-excl" data-id="${x.id}">${t('dupsExclude')}</button><button class="link danger-text" data-act="dup-del" data-id="${x.id}">${t('delete')}</button></div>
+    </div><div class="right"><div class="amt ${x.type}">${x.type === 'expense' ? '-' : '+'}${orig(x.amount, x.currency)}</div>${own}</div></div>`;
+}
+on('pg-dups', () =>
+  openPage(
+    () => t('dupsTitle'),
+    () => {
+      const pairs = S.lookAlikePairs();
+      if (!pairs.length) return `<div class="empty">👍<p>${t('dupsNone')}</p></div>`;
+      return `<p class="t2 dup-hint">${t('dupsHint')}</p>${pairs
+        .slice(0, 100)
+        .map(
+          ([a, b]) => `<div class="card dup-pair">
+        <div class="dup-kind">${t(dupKind(a, b))}</div>
+        <div class="list">${dupBill(a)}${dupBill(b)}</div>
+        <button class="secondary dup-ok" data-act="dup-ok" data-a="${a.id}" data-b="${b.id}">✓ ${t('dupsDifferent')}</button>
+      </div>`,
+        )
+        .join('')}`;
+    },
+  ),
+);
+on('dup-ok', (d) => {
+  S.markPairDifferent(d.a, d.b);
+  refreshPages();
+  hooks.renderMain?.();
+});
+on('dup-excl', (d) => {
+  const x = S.get(d.id);
+  if (!x) return;
+  S.save({ ...x, excluded: true });
+  toast('✓ ' + t('excluded'));
+  refreshPages();
+  hooks.renderMain?.();
+});
+on('dup-del', (d) => {
+  S.remove(d.id); // goes to Recently deleted and can be restored
+  toast('🗑 ' + t('dupsDeleted'));
+  refreshPages();
+  hooks.renderMain?.();
+});
 on('pg-ai-history', () => openAIHistory());
 
 // ---------- language ----------

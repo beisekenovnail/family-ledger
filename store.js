@@ -86,26 +86,68 @@ export function all() {
 // Money one of them gives the other ("to baby wife" / "To baby husband"). The other often spends
 // that same money and records her or his own purchases too (e.g. WanTing paying with Nail's Halyk
 // card), so the family total can count it twice.
-export const SPOUSE_CATS = ['to baby wife', 'To baby husband'];
+export const SPOUSE_CATS = ['to baby wife', 'To baby husband', 'From husband', 'From wife'];
 // Another bill that may be the same money counted twice. Returns the closest one, or null:
-// - money given to the other ("to baby wife/husband") and the other's own spending a few days
-//   apart (within 3 days, amounts within 3%);
-// - the other person recorded the same amount that day or the next (a shared purchase recorded by both);
-// - the same person already has the same amount on the same day.
-export function familyTwin(b) {
+// - money between the two of them ("to baby wife/husband", "From husband/wife") and the other
+//   person's own bill of the same kind a few days apart (within 3 days, amounts within 3%);
+// - the other person recorded the same amount that day or the next (a shared purchase recorded
+//   by both): the same amount in the same currency, or in the same category in another currency;
+// - the same person already has the same amount in the same currency on the same day.
+export const pairKey = (a, b) => [a, b].sort().join('|');
+// Every pair of look-alike bills in the ledger (newest first), for the review page.
+const dayCache = new WeakMap();
+const dayOf = (x) => {
+  let v = dayCache.get(x);
+  if (v === undefined) dayCache.set(x, (v = Math.round(Date.parse(x.date.slice(0, 10)) / 864e5)));
+  return v;
+};
+export function lookAlikePairs() {
+  const list = all();
+  const byDay = new Map();
+  for (const x of list) {
+    const d = dayOf(x);
+    if (!byDay.has(d)) byDay.set(d, []);
+    byDay.get(d).push(x);
+  }
+  const seen = new Set();
+  const out = [];
+  for (const b of list) {
+    if (b.excluded) continue;
+    const d = dayOf(b);
+    const near = [];
+    for (let k = d - 3; k <= d + 3; k++) if (byDay.has(k)) near.push(...byDay.get(k));
+    const x = familyTwin(b, near);
+    if (!x) continue;
+    const k = pairKey(b.id, x.id);
+    if (seen.has(k)) continue;
+    seen.add(k);
+    out.push(b.date <= x.date ? [b, x] : [x, b]);
+  }
+  return out.sort((p, q) => q[1].date.localeCompare(p[1].date));
+}
+// "These are different bills": remembered for both phones.
+export function markPairDifferent(a, b) {
+  const list = [...new Set([...(settings.dupReviewed || []), pairKey(a, b)])];
+  return saveSetting('dupReviewed', list);
+}
+export function familyTwin(b, pool = all()) {
   if (!(b.amountUSD > 0) || !b.date) return null;
-  const day = Date.parse(b.date.slice(0, 10));
+  const day = Math.round(Date.parse(b.date.slice(0, 10)) / 864e5);
   const mine = SPOUSE_CATS.includes(b.category);
-  const close = (x, pct) =>
-    x.currency === b.currency ? Math.abs(x.amount - b.amount) <= b.amount * pct + 0.005 : Math.abs(x.amountUSD - b.amountUSD) <= b.amountUSD * Math.max(pct, 0.01);
+  const exact = (x) => x.currency === b.currency && Math.abs(x.amount - b.amount) < 0.005;
+  const near = (x, pct) => (x.currency === b.currency ? Math.abs(x.amount - b.amount) : Math.abs(x.amountUSD - b.amountUSD) / b.amountUSD * b.amount) <= b.amount * pct + 0.005;
   let best = null;
-  for (const x of all()) {
-    if (x.id === b.id || x.type !== b.type) continue;
-    const days = Math.abs(Date.parse(x.date.slice(0, 10)) - day) / 864e5;
+  const ok = new Set(settings.dupReviewed || []); // pairs they marked "different"
+  for (const x of pool) {
+    if (x.id === b.id || x.type !== b.type || x.excluded || ok.has(pairKey(b.id, x.id))) continue;
+    const days = Math.abs(dayOf(x) - day);
     if (days > 3) continue;
     const other = x.user !== b.user;
-    const spouse = b.type === 'expense' && other && mine !== SPOUSE_CATS.includes(x.category);
-    const hit = spouse ? close(x, 0.03) : close(x, 0) && (other ? days <= 1 && b.amountUSD >= 3 : days === 0);
+    const hit = !other
+      ? days === 0 && exact(x)
+      : mine !== SPOUSE_CATS.includes(x.category)
+        ? near(x, 0.03)
+        : days <= 1 && b.amountUSD >= 3 && (exact(x) || (x.currency !== b.currency && x.category === b.category && b.amountUSD >= 20 && near(x, 0.01)));
     if (hit && (!best || days < best.days)) best = { bill: x, days };
   }
   return best && best.bill;
