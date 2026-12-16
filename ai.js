@@ -121,6 +121,16 @@ const TOOLS = {
 // The recorded bill a draft looks like (same amount within a day), or undefined.
 function markDup(dr) {
   const found = isDuplicate(dr);
+  if (!found) {
+    // the same money recorded by the other person ("to baby wife" and her own purchase): warn, keep ticked
+    const twin = S.familyTwin({ ...dr, amountUSD: toUSD(dr.amount, dr.currency) });
+    dr.dup = !!twin;
+    dr.dupWeak = false;
+    dr.dupFam = !!twin;
+    dr.dupOf = twin ? `${S.MEMBERS[twin.user]?.name || ''} · ${catName(cat(twin.type, twin.category))} ${orig(twin.amount, twin.currency)} · ${twin.date.slice(5, 10).replace('-', '.')}` : '';
+    return twin ? { bill: twin, strong: false, family: true } : null;
+  }
+  dr.dupFam = false;
   dr.dup = !!found;
   dr.dupWeak = !!found && !found.strong;
   dr.dupOf = found ? `${catName(cat(found.bill.type, found.bill.category))} ${orig(found.bill.amount, found.bill.currency)} · ${found.bill.date.slice(5, 10).replace('-', '.')}${found.bill.tag ? ' · ' + found.bill.tag : ''}` : '';
@@ -328,6 +338,7 @@ async function run() {
             drafts = [...(drafts || []), ...add];
             out = `Shown ${add.length} draft bill(s) to the user. Nothing is saved until they tick them and tap Add.` +
               (add.some((d) => d.dup && !d.on) ? ` Likely already recorded, left unticked: ${add.filter((d) => d.dup && !d.on).length}.` : '') +
+              (add.some((d) => d.dupFam) ? ` Maybe the same money as a 'to baby wife/husband' bill or the other person's bill (still ticked, with a warning): ${add.filter((d) => d.dupFam).length}.` : '') +
               (add.some((d) => d.dupWeak) ? ` Same amount as another bill that day but a different shop, still ticked with a warning: ${add.filter((d) => d.dupWeak).length}.` : '') +
               (repeated ? ` ${repeated} of them were already shown, not shown again: do not send the same purchases twice.` : '');
           } else if (b.name === 'propose_changes') {
@@ -460,7 +471,10 @@ async function sliceImage(file) {
     const c = document.createElement('canvas');
     c.width = w;
     c.height = ph;
-    c.getContext('2d').drawImage(img, 0, -top / k, img.width, ph / k, 0, 0, w, ph);
+    const g = c.getContext('2d');
+    g.fillStyle = '#fff'; // never a black (empty) area in a piece
+    g.fillRect(0, 0, w, ph);
+    g.drawImage(img, 0, top / k, img.width, ph / k, 0, 0, w, ph); // source rectangle: this piece of the screenshot
     parts.push(c.toDataURL('image/jpeg', 0.8).split(',')[1]);
   }
   const prev = document.createElement('canvas');
@@ -547,7 +561,7 @@ function draftCard(dr, vi, i) {
       ${inp('date', dr.date, 'type="text"', 'wide')}
       ${inp('tag', dr.tag, `placeholder="${t('tagCol')}"`, 'wide')}
       <input class="d-in wide" placeholder="${t('note')}" value="${esc(dr.note)}" data-act="aid-field" data-k="${k}" data-f="note" ${dr.saved ? 'disabled' : ''}>
-      ${dr.dup ? `<div class="wide dup">⚠️ ${dr.dupWeak ? t('aiDupWeak', { what: esc(dr.dupOf) }) : dr.dupOf ? t('aiDupOf', { what: esc(dr.dupOf) }) : t('aiDup')}</div>` : ''}
+      ${dr.dup ? `<div class="wide dup">⚠️ ${dr.dupFam ? esc(t('famTwin', { what: dr.dupOf })) : dr.dupWeak ? t('aiDupWeak', { what: esc(dr.dupOf) }) : dr.dupOf ? t('aiDupOf', { what: esc(dr.dupOf) }) : t('aiDup')}</div>` : ''}
     </div>
   </div>`;
 }

@@ -83,6 +83,34 @@ export const getSettings = () => settings;
 export function all() {
   return [...txs.values()].filter((x) => !x.deleted);
 }
+// Money one of them gives the other ("to baby wife" / "To baby husband"). The other often spends
+// that same money and records her or his own purchases too (e.g. WanTing paying with Nail's Halyk
+// card), so the family total can count it twice.
+export const SPOUSE_CATS = ['to baby wife', 'To baby husband'];
+// Another bill that may be the same money counted twice. Returns the closest one, or null:
+// - money given to the other ("to baby wife/husband") and the other's own spending a few days
+//   apart (within 3 days, amounts within 3%);
+// - the other person recorded the same amount that day or the next (a shared purchase recorded by both);
+// - the same person already has the same amount on the same day.
+export function familyTwin(b) {
+  if (!(b.amountUSD > 0) || !b.date) return null;
+  const day = Date.parse(b.date.slice(0, 10));
+  const mine = SPOUSE_CATS.includes(b.category);
+  const close = (x, pct) =>
+    x.currency === b.currency ? Math.abs(x.amount - b.amount) <= b.amount * pct + 0.005 : Math.abs(x.amountUSD - b.amountUSD) <= b.amountUSD * Math.max(pct, 0.01);
+  let best = null;
+  for (const x of all()) {
+    if (x.id === b.id || x.type !== b.type) continue;
+    const days = Math.abs(Date.parse(x.date.slice(0, 10)) - day) / 864e5;
+    if (days > 3) continue;
+    const other = x.user !== b.user;
+    const spouse = b.type === 'expense' && other && mine !== SPOUSE_CATS.includes(x.category);
+    const hit = spouse ? close(x, 0.03) : close(x, 0) && (other ? days <= 1 && b.amountUSD >= 3 : days === 0);
+    if (hit && (!best || days < best.days)) best = { bill: x, days };
+  }
+  return best && best.bill;
+}
+
 // Recently deleted bills (nothing is ever erased for good; they can be restored).
 export function trash() {
   return [...txs.values()].filter((x) => x.deleted).sort((a, b) => String(b.updatedAt || '').localeCompare(String(a.updatedAt || '')));

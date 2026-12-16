@@ -57,6 +57,104 @@ function startApp() {
   renderNav();
   renderMain();
   S.startSync();
+  initPullRefresh();
+}
+
+// ---------- Pull down from the top of a main screen to refresh ----------
+// Sends what is waiting, fetches the other person's new bills and today's rates, and loads a
+// newer version of the app if there is one. Never takes longer than 12 s (then says so).
+let appVersion = null;
+const swVersion = () => fetch('./sw.js', { cache: 'no-store' }).then((r) => r.text()).then((x) => x.match(/fl-v\d+/)?.[0] || null);
+async function refreshAll() {
+  if (!navigator.onLine) return 'offline';
+  await S.flush();
+  try {
+    const v = await swVersion();
+    if (v && appVersion && v !== appVersion) {
+      location.reload(); // everything is kept on the phone and in the cloud
+      return 'reload';
+    }
+  } catch {}
+  await S.pull();
+  await refreshRates(true);
+  renderMain();
+  refreshPages();
+  const st = S.getStatus();
+  return st.netFail ? 'slow' : st.error ? 'fail' : 'ok';
+}
+function initPullRefresh() {
+  if (document.querySelector('.ptr')) return;
+  swVersion().then((v) => (appVersion = v), () => {});
+  const ind = document.createElement('div');
+  ind.className = 'ptr';
+  ind.innerHTML = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"><path d="M20 12a8 8 0 1 1-2.34-5.66"/><path d="M20 4v4.5h-4.5"/></svg>';
+  document.body.appendChild(ind);
+  const READY = 64;
+  let y0 = null, x0 = 0, dist = 0, busy = false;
+  const main = () => $('#main');
+  const blocked = (el) =>
+    !document.body.classList.contains('in-app') || document.body.classList.contains('sheet-open') || document.querySelector('.sheet') || el.closest?.('input, textarea, select');
+  const show = (d) => {
+    ind.style.transition = main().style.transition = 'none';
+    ind.style.opacity = Math.min(1, d / READY);
+    ind.style.transform = `translate(-50%, ${d - 46}px) rotate(${d * 4}deg)`;
+    ind.classList.toggle('ready', d >= READY);
+    main().style.transform = d ? `translateY(${d * 0.45}px)` : '';
+  };
+  const reset = () => {
+    dist = 0;
+    ind.classList.remove('spin', 'ready');
+    ind.style.transition = main().style.transition = 'transform .25s, opacity .25s';
+    ind.style.transform = 'translate(-50%, -46px)';
+    ind.style.opacity = 0;
+    main().style.transform = '';
+  };
+  const run = async () => {
+    busy = true;
+    ind.style.transition = main().style.transition = 'transform .2s';
+    ind.style.transform = 'translate(-50%, 16px)';
+    ind.classList.add('spin');
+    main().style.transform = 'translateY(30px)';
+    const t0 = Date.now();
+    let res;
+    try {
+      res = await Promise.race([refreshAll(), new Promise((r) => setTimeout(() => r('slow'), 12000))]);
+    } catch {
+      res = 'fail';
+    }
+    if (res === 'reload') return;
+    await new Promise((r) => setTimeout(r, Math.max(0, 500 - (Date.now() - t0)))); // let the spinner be seen
+    busy = false;
+    reset();
+    toast(res === 'ok' ? '✓ ' + t('refreshed') : res === 'offline' ? '📴 ' + t('syncOffline') : '🐢 ' + t('syncSlow'));
+  };
+  document.addEventListener('touchstart', (e) => {
+    y0 = !busy && window.scrollY <= 0 && e.touches.length === 1 && !blocked(e.target) ? e.touches[0].clientY : null;
+    if (y0 !== null) x0 = e.touches[0].clientX;
+    dist = 0;
+  }, { passive: true });
+  document.addEventListener('touchmove', (e) => {
+    if (y0 === null) return;
+    const dy = e.touches[0].clientY - y0, dx = e.touches[0].clientX - x0;
+    if (window.scrollY > 0 || (!dist && Math.abs(dx) > Math.abs(dy))) {
+      y0 = null;
+      if (dist) reset();
+      return;
+    }
+    dist = Math.max(0, Math.min(110, dy * 0.55));
+    show(dist);
+  }, { passive: true });
+  const end = () => {
+    if (y0 === null) return;
+    y0 = null;
+    if (dist >= READY) run();
+    else if (dist) reset();
+  };
+  document.addEventListener('touchend', end);
+  document.addEventListener('touchcancel', () => {
+    y0 = null;
+    if (dist && !busy) reset();
+  });
 }
 hooks.renderMain = () => renderMain();
 hooks.renderNav = () => renderNav();
@@ -875,6 +973,7 @@ function renderEditor() {
   const grpScroll = $('.grp-row', el)?.scrollLeft || 0;
   const p = S.MEMBERS[ed.user] || S.MEMBERS[state.me];
   const converted = ed.currency !== mainCur() && amount ? `≈ ${money(toUSD(amount, ed.currency))}` : '';
+  const twin = amount > 0 && ed.category ? S.familyTwin({ ...ed, amount, amountUSD: toUSD(amount, ed.currency) }) : null;
   el.innerHTML = `
   <div class="sheet-panel editor">
     <div class="ed-top">
@@ -917,6 +1016,7 @@ function renderEditor() {
         ${ed.excluded ? `<button class="chip on" data-act="ed-excl">🚫 ${t('exclude')}</button>` : ''}
         ${tr ? `<button class="chip ${ed.trip === tr.id ? 'on' : ''}" data-act="ed-trip" data-v="${tr.id}">${esc(tr.emoji)} ${esc(tr.name)}</button>` : ''}
       </div>
+      ${twin ? `<div class="dup twin">⚠️ ${esc(t('famTwin', { what: twinText(twin) }))}</div>` : ''}
       <div class="amount-box">
         <div class="amount-row">
           <select class="cur" data-act="ed-cur" aria-label="${t('currency')}">${curList.map((c) => `<option value="${c}" ${c === ed.currency ? 'selected' : ''}>${SYM[c] || ''} ${c}</option>`).join('')}</select>
@@ -966,6 +1066,9 @@ function pressKey(k) {
   navigator.vibrate?.(5);
   renderEditor();
 }
+
+// "WanTing · Для жены ₸20,000 · 12.14" — a short line naming another bill
+const twinText = (x) => `${memberName(x.user)} · ${catName(cat(x.type, x.category))} ${orig(x.amount, x.currency)} · ${x.date.slice(5, 10).replace('-', '.')}`;
 
 function saveEditor() {
   const amount = evalExpr(ed.amountExpr);
