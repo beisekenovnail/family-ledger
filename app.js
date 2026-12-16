@@ -10,6 +10,7 @@ import {
   openPage, refreshPages, closePage, feature, applyTheme, getPrefs,
 } from './util.js';
 import { openAI } from './ai.js';
+import { shown, translationOf } from './translate.js';
 import { svgIcon } from './caticons.js';
 import { viewMe, openCategories, openBudgetEditor, budgetFor } from './settings.js';
 import { runRecurring } from './recurring.js';
@@ -340,9 +341,9 @@ function billRow(x, showDate = false) {
   return `<div class="bill ${x.excluded ? 'excluded' : ''}" data-act="open" data-id="${x.id}">
     ${catIcon(c)}
     <div class="mid">
-      <div class="t1"><span class="nm">${esc(catName(c))}</span>${x.tag ? `<span class="tag">${esc(x.tag)}</span>` : ''}${x.receipts?.length ? `<i class="clip">${ICONS.clip}</i>` : ''}</div>
+      <div class="t1"><span class="nm">${esc(catName(c))}</span>${x.tag ? `<span class="tag">${esc(shown(x, x.tag))}</span>` : ''}${x.receipts?.length ? `<i class="clip">${ICONS.clip}</i>` : ''}</div>
       <div class="t2">${S.CLOUD && S.isPending(x.id) ? `<i class="pend" title="${t('pending')}">⏳</i>` : ''}${showDate ? shortDate(x.date.slice(0, 10)) + ' ' : ''}${x.date.slice(11)}${state.scope === 'all' && p ? ' · ' + p.avatar + ' ' + p.name : ''}</div>
-      ${x.note ? `<div class="b-note">${esc(x.note)}</div>` : ''}
+      ${x.note ? `<div class="b-note">${esc(shown(x, x.note))}</div>` : ''}
     </div>
     <div class="right">
       <div class="amt ${x.type}">${x.type === 'expense' ? '-' : '+'}${fmtMain(billMain(x))}</div>
@@ -385,7 +386,7 @@ function haystack(x) {
   let h = hay.get(x.id);
   if (!h) {
     const c = cat(x.type, x.category);
-    h = [x.date, dateWords(x.date.slice(0, 10)), allCatNames(c), x.tag, x.note, memberName(x.user), x.user, x.currency,
+    h = [x.date, dateWords(x.date.slice(0, 10)), allCatNames(c), x.tag, x.note, shown(x, x.tag), shown(x, x.note), memberName(x.user), x.user, x.currency,
       x.amount, x.amount.toFixed(2), x.amountUSD.toFixed(2), TYPE_WORDS[x.type], x.excluded ? t('excluded') : ''].join(' ').toLowerCase();
     hay.set(x.id, h);
   }
@@ -1050,6 +1051,10 @@ function renderEditor() {
           <div class="amount ${ed.type}">${esc(ed.amountExpr || '0')}${converted ? `<small>${converted}</small>` : ''}</div>
         </div>
         <textarea class="note" rows="1" placeholder="${t('note')}" data-act="ed-note" maxlength="300" enterkeyhint="done">${esc(ed.note)}</textarea>
+        ${(() => {
+          const tr = translationOf(ed, ed.note);
+          return tr ? `<div class="note-tr">🌐 ${esc(tr)}</div>` : '';
+        })()}
       </div>
       <div class="keypad">
         ${['7', '8', '9', '⌫', '4', '5', '6', '+', '1', '2', '3', '-', '.', '0', '00', 'ok']

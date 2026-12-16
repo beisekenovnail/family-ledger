@@ -12,6 +12,7 @@ import { svgIcon, inkFor, ICON_IDS } from './caticons.js';
 import { nextDate, runRecurring } from './recurring.js';
 import { openExport } from './export.js';
 import { openAIHistory } from './ai.js';
+import { shown } from './translate.js';
 
 // Budgets live in settings.budgets: "<scope>" is the plan for every month, "<scope>@YYYY-MM" a plan
 // for one month only (it wins over the default). { income, savings, total, cats } — all in USD.
@@ -82,8 +83,8 @@ function dupBill(x) {
   const c = cat(x.type, x.category);
   const own = x.currency !== mainCur() ? `<small>${money(x.amountUSD)}</small>` : '';
   return `<div class="bill dup-bill">${catIcon(c)}<div class="mid">
-      <div class="t1"><span class="nm">${esc(catName(c))}</span>${x.tag ? `<span class="tag">${esc(x.tag)}</span>` : ''}</div>
-      <div class="t2">${x.date.slice(5, 16).replace('-', '.')} · ${esc(memberName(x.user))}${x.note ? ' · ' + esc(x.note) : ''}</div>
+      <div class="t1"><span class="nm">${esc(catName(c))}</span>${x.tag ? `<span class="tag">${esc(shown(x, x.tag))}</span>` : ''}</div>
+      <div class="t2">${x.date.slice(5, 16).replace('-', '.')} · ${esc(memberName(x.user))}${x.note ? ' · ' + esc(shown(x, x.note)) : ''}</div>
       <div class="dup-acts"><button class="link" data-act="dup-excl" data-id="${x.id}">${t('dupsExclude')}</button><button class="link danger-text" data-act="dup-del" data-id="${x.id}">${t('delete')}</button></div>
     </div><div class="right"><div class="amt ${x.type}">${x.type === 'expense' ? '-' : '+'}${orig(x.amount, x.currency)}</div>${own}</div></div>`;
 }

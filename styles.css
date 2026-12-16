@@ -581,3 +581,4 @@ body.login { background: linear-gradient(170deg, #efe4fb 0%, #fde8ef 45%, var(--
 .dup-acts { display: flex; gap: 18px; margin-top: 4px; }
 .dup-acts .link { font-size: 13.5px; padding: 4px 0; min-height: 30px; }
 .dup-ok { display: block; width: calc(100% - 28px); margin: 6px 14px 0; }
+.note-tr { color: var(--muted); font-size: 13px; padding: 0 14px 10px; line-height: 1.35; }

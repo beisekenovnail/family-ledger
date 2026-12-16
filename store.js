@@ -664,6 +664,16 @@ export async function verifySession() {
   return true;
 }
 
+// English translations of short texts (for translate.js). At most 45 s; throws when it fails.
+export async function translateTexts(texts) {
+  if (!CLOUD || !navigator.onLine) throw new Error('offline');
+  const call = sb.functions.invoke('ai-parse', { body: { mode: 'translate', texts } });
+  const { data, error } = await Promise.race([call, new Promise((_, rej) => setTimeout(() => rej(new Error('timeout')), 45000))]);
+  if (error) throw error;
+  if (!Array.isArray(data?.translations) || data.translations.length !== texts.length) throw new Error(data?.error || 'bad answer');
+  return data.translations;
+}
+
 export async function askAI(payload) {
   // Local test mode: a test page may provide window.__mockAI; otherwise AI needs the cloud.
   if (!CLOUD) {
