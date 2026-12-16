@@ -601,7 +601,15 @@ export async function askAI(payload) {
     throw new Error('AI needs cloud mode');
   }
   if (!navigator.onLine) throw Object.assign(new Error('offline'), { code: 'offline' });
-  const { data, error } = await sb.functions.invoke('ai-parse', { body: payload });
+  let data, error;
+  for (let attempt = 0; attempt < 2; attempt++) {
+    const t0 = Date.now();
+    ({ data, error } = await sb.functions.invoke('ai-parse', { body: payload }));
+    // A request that broke at once without any answer (a short network hiccup, a tab waking up)
+    // is quietly tried once more; a slow one is not (it may still be running on the server).
+    if (!(error && !error.context?.status && navigator.onLine && Date.now() - t0 < 8000)) break;
+    await new Promise((r) => setTimeout(r, 1500));
+  }
   if (error && !error.context?.status) {
     // no answer from the server at all: the connection dropped or was too slow
     const slow = /timeout/i.test(`${error.context?.name} ${error.context?.message} ${error.message}`);
