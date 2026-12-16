@@ -327,7 +327,8 @@ async function run() {
             const repeated = fresh.length - add.length;
             drafts = [...(drafts || []), ...add];
             out = `Shown ${add.length} draft bill(s) to the user. Nothing is saved until they tick them and tap Add.` +
-              (add.some((d) => d.dup) ? ` Possible duplicates (unticked): ${add.filter((d) => d.dup).length}.` : '') +
+              (add.some((d) => d.dup && !d.on) ? ` Likely already recorded, left unticked: ${add.filter((d) => d.dup && !d.on).length}.` : '') +
+              (add.some((d) => d.dupWeak) ? ` Same amount as another bill that day but a different shop, still ticked with a warning: ${add.filter((d) => d.dupWeak).length}.` : '') +
               (repeated ? ` ${repeated} of them were already shown, not shown again: do not send the same purchases twice.` : '');
           } else if (b.name === 'propose_changes') {
             const add = toChanges(b.input).filter((c) => !(changes || []).some((x) => x.id === c.id));
