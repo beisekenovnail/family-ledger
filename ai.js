@@ -119,40 +119,64 @@ const TOOLS = {
 };
 
 // The recorded bill a draft looks like (same amount within a day), or undefined.
+function markDup(dr) {
+  const found = isDuplicate(dr);
+  dr.dup = !!found;
+  dr.dupWeak = !!found && !found.strong;
+  dr.dupOf = found ? `${catName(cat(found.bill.type, found.bill.category))} ${orig(found.bill.amount, found.bill.currency)} · ${found.bill.date.slice(5, 10).replace('-', '.')}${found.bill.tag ? ' · ' + found.bill.tag : ''}` : '';
+  return found;
+}
+// A bill with the same amount within a day. "strong" when the category or the shop matches too:
+// then the card starts unticked; otherwise it stays ticked and only shows the warning.
 function isDuplicate(dr) {
   const day = Date.parse(dr.date.slice(0, 10));
   const usd = toUSD(dr.amount, dr.currency);
-  return data().list.find(
+  const same = data().list.filter(
     (x) =>
       x.type === dr.type &&
       (Math.abs(x.amountUSD - usd) < 0.02 || (x.currency === dr.currency && Math.abs(x.amount - dr.amount) < 0.005)) &&
       Math.abs(Date.parse(x.date.slice(0, 10)) - day) <= 864e5,
   );
+  const word = (s) => String(s || '').toLowerCase().replace(/[^\p{L}\p{N}]/gu, '');
+  const tg = word(dr.tag);
+  const strong = same.find((x) => x.category === dr.category || (tg && word(x.tag) && (word(x.tag).includes(tg) || tg.includes(word(x.tag)))));
+  return strong ? { bill: strong, strong: true } : same[0] ? { bill: same[0], strong: false } : null;
+}
+
+// "1,234.56", "1 234,56", "12 500 ₸", "7,50" → a number
+function readAmount(v) {
+  if (typeof v === 'number') return v;
+  let s = String(v ?? '').replace(/[^\d.,-]/g, '');
+  if (s.includes('.') && s.includes(',')) s = s.lastIndexOf(',') > s.lastIndexOf('.') ? s.replace(/\./g, '').replace(',', '.') : s.replace(/,/g, '');
+  else if (s.includes(',')) s = /,\d{1,2}$/.test(s) ? s.replace(/,(?=\d{1,2}$)/, '.').replace(/,/g, '') : s.replace(/,/g, '');
+  return Number(s);
+}
+// "2026-12-14", "2026-12-14 9:30", "2026-12-14T09:30:00", "2026/12/14" → "2026-12-14 09:30" (otherwise today)
+function readDate(v) {
+  const m = String(v || '').match(/(\d{4})[-/.](\d{1,2})[-/.](\d{1,2})(?:[ T](\d{1,2}):(\d{2}))?/);
+  if (!m) return nowStr();
+  const p = (x) => String(x).padStart(2, '0');
+  return `${m[1]}-${p(m[2])}-${p(m[3])} ${m[4] ? p(m[4]) : '00'}:${m[5] || '00'}`;
 }
 
 function toDrafts(entries) {
   const okCur = (c) => (CURRENCIES.includes(c) ? c : 'USD');
   return (Array.isArray(entries) ? entries : [])
-    .map((e) => (e && typeof e.amount !== 'number' ? { ...e, amount: Number(String(e.amount ?? '').replace(/[^\d.,-]/g, '').replace(',', '.')) } : e))
+    .map((e) => (e ? { ...e, amount: readAmount(e.amount) } : e))
     .filter((e) => e && Number.isFinite(e.amount) && Math.abs(e.amount) > 0 && Math.abs(e.amount) < 1e9)
     .map((e) => ({ ...e, amount: Math.abs(e.amount) }))
     .slice(0, 200)
     .map((e) => {
       const type = e.type === 'income' ? 'income' : 'expense';
       const valid = cats(type, { all: true }).some((c) => c.key === e.category);
-      const date = /^\d{4}-\d{2}-\d{2}( \d{2}:\d{2})?$/.test(e.date || '') ? (e.date.length === 10 ? e.date + ' 00:00' : e.date) : nowStr();
+      const date = readDate(e.date);
       const dr = {
         type, date, category: valid ? e.category : cats(type)[0].key,
         tag: String(e.tag || '').slice(0, 60), note: String(e.note || '').slice(0, 200),
         currency: okCur(e.currency), amount: Math.round(e.amount * 100) / 100,
         user: S.MEMBERS[e.member] ? e.member : state.me, on: true, saved: false,
       };
-      const same = isDuplicate(dr);
-      dr.dup = !!same;
-      if (same) {
-        dr.on = false; // possible duplicates start unticked
-        dr.dupOf = `${catName(cat(same.type, same.category))} ${orig(same.amount, same.currency)} · ${same.date.slice(5, 10).replace('-', '.')}`;
-      }
+      if (markDup(dr)?.strong) dr.on = false; // likely duplicates start unticked
       return dr;
     });
 }
@@ -218,6 +242,13 @@ function toChanges(input) {
 // ---------- conversation ----------
 async function send() {
   if (chat.busy) return;
+  if (chat.adding) {
+    chat.sendWhenReady = true; // the button shows "preparing…" and the message goes when all are ready
+    refreshPages();
+    await chat.adding.catch(() => {});
+    if (!chat.sendWhenReady) return;
+    chat.sendWhenReady = false;
+  }
   const text = chat.text.trim();
   if (!text && !chat.images.length) return;
   const content = [
@@ -232,8 +263,9 @@ async function send() {
   ];
   chat.view = chat.view.filter((m) => !m.retry); // a new message replaces the "try again" offer
   chat.view.push({ who: 'me', text, images: chat.images.filter((im) => im.preview).map((im) => im.preview), files: chat.images.filter((im) => !im.preview).map((im) => im.name) });
-  const hasFiles = (m) => m.role === 'user' && m.content.some((b) => b.type === 'image' || b.type === 'document');
-  if (chat.recover || (chat.images.length && chat.msgs.some(hasFiles))) {
+  // Every new photo / file starts a clean conversation for the AI (the cards on screen stay):
+  // old pictures are not sent again, and the AI never mixes answers of its two models.
+  if (chat.recover || chat.images.length) {
     // keep only a question still waiting for its answer
     const lastQ = chat.msgs[chat.msgs.length - 1];
     chat.msgs = lastQ?.role === 'user' && !lastQ.content.some((b) => b.type === 'tool_result') ? [lastQ] : [];
@@ -261,6 +293,8 @@ async function run() {
     const el = document.querySelector('.bubble.typing .secs');
     if (el) el.textContent = `${Math.round((Date.now() - chat.started) / 1000)} ${t('sec')}`;
   }, 1000);
+  const shown = new Set(); // purchases already shown as cards in this answer
+  const keyOf = (d) => [d.type, d.date.slice(0, 10), d.amount, d.currency, d.tag.toLowerCase()].join('|');
   try {
     for (let round = 0; round < 6; round++) {
       repairChat();
@@ -288,10 +322,14 @@ async function run() {
         try {
           if (b.name === 'suggest_bills') {
             // the AI may call it once per purchase: all of them go into one list of cards
-            const add = toDrafts(b.input?.entries);
+            const fresh = toDrafts(b.input?.entries);
+            const add = fresh.filter((d) => !shown.has(keyOf(d)));
+            add.forEach((d) => shown.add(keyOf(d)));
+            const repeated = fresh.length - add.length;
             drafts = [...(drafts || []), ...add];
             out = `Shown ${add.length} draft bill(s) to the user. Nothing is saved until they tick them and tap Add.` +
-              (add.some((d) => d.dup) ? ` Possible duplicates (unticked): ${add.filter((d) => d.dup).length}.` : '');
+              (add.some((d) => d.dup) ? ` Possible duplicates (unticked): ${add.filter((d) => d.dup).length}.` : '') +
+              (repeated ? ` ${repeated} of them were already shown, not shown again: do not send the same purchases twice.` : '');
           } else if (b.name === 'propose_changes') {
             const add = toChanges(b.input).filter((c) => !(changes || []).some((x) => x.id === c.id));
             changes = [...(changes || []), ...add];
@@ -397,10 +435,10 @@ async function sliceImage(file) {
   const w = Math.min(img.width, 1200);
   const k = w / img.width;
   const h = Math.round(img.height * k);
-  const piece = Math.round(w * 1.4);
+  const piece = Math.min(Math.round(w * 1.4), 1600);
   const overlap = 90;
   const tops = [];
-  if (h <= w * 1.9) tops.push(0);
+  if (h <= Math.min(w * 1.9, 1900)) tops.push(0);
   else for (let y = 0; y < h - overlap; y += piece - overlap) tops.push(Math.min(y, Math.max(0, h - piece)));
   const parts = [];
   for (const top of [...new Set(tops)]) {
@@ -421,13 +459,26 @@ async function sliceImage(file) {
 }
 const partsUsed = () => chat.images.reduce((n, im) => n + (im.parts?.length || 0), 0);
 const docsUsed = () => chat.images.filter((im) => !im.parts).length;
-async function addImages(files) {
+const MAX_BYTES = 22e6; // the AI service takes up to 32 MB per request
+const bytesUsed = () => chat.images.reduce((n, im) => n + (im.parts || []).reduce((a, p) => a + p.length, 0) + (im.pdf?.length || 0) + (im.text?.length || 0) * 3, 0);
+// Sending waits until every picked picture is ready, so none of them slips into the next message.
+function addImages(files) {
+  const job = (chat.adding || Promise.resolve()).then(() => readFiles(files));
+  chat.adding = job;
+  job.finally(() => {
+    if (chat.adding === job) chat.adding = null;
+    refreshPages();
+  });
+  refreshPages();
+  return job;
+}
+async function readFiles(files) {
   for (const f of files.slice(0, 15 - chat.images.length)) {
     try {
       if (f.type === 'application/pdf' || /\.pdf$/i.test(f.name)) {
         if (f.size > MAX_PDF) throw new Error(t('aiPdfTooBig'));
         const url = await blobToDataURL(f);
-        if (docsUsed() >= 5) throw new Error(t('aiTooMany'));
+        if (docsUsed() >= 5 || bytesUsed() + url.length > MAX_BYTES) throw new Error(t('aiTooMany'));
         chat.images.push({ pdf: url.split(',')[1], name: f.name || 'PDF' });
         continue;
       }
@@ -452,7 +503,7 @@ async function addImages(files) {
         const url = await blobToDataURL(await S.compressImage(f, 1600));
         im = { parts: [url.split(',')[1]], preview: url };
       }
-      if (partsUsed() + im.parts.length > MAX_PARTS) throw new Error(t('aiTooMany'));
+      if (partsUsed() + im.parts.length > MAX_PARTS || bytesUsed() + im.parts.reduce((a, p) => a + p.length, 0) > MAX_BYTES) throw new Error(t('aiTooMany'));
       chat.images.push(im);
     } catch (e) {
       toast('⚠️ ' + (e.message || e));
@@ -482,7 +533,7 @@ function draftCard(dr, vi, i) {
       ${inp('date', dr.date, 'type="text"', 'wide')}
       ${inp('tag', dr.tag, `placeholder="${t('tagCol')}"`, 'wide')}
       <input class="d-in wide" placeholder="${t('note')}" value="${esc(dr.note)}" data-act="aid-field" data-k="${k}" data-f="note" ${dr.saved ? 'disabled' : ''}>
-      ${dr.dup ? `<div class="wide dup">⚠️ ${dr.dupOf ? t('aiDupOf', { what: esc(dr.dupOf) }) : t('aiDup')}</div>` : ''}
+      ${dr.dup ? `<div class="wide dup">⚠️ ${dr.dupWeak ? t('aiDupWeak', { what: esc(dr.dupOf) }) : dr.dupOf ? t('aiDupOf', { what: esc(dr.dupOf) }) : t('aiDup')}</div>` : ''}
     </div>
   </div>`;
 }
@@ -543,11 +594,12 @@ function render() {
 function footer() {
   if (!S.CLOUD && !window.__mockAI) return `<p class="t2 center">${t('aiLocal')}</p>`;
   return `${chat.images.length ? `<div class="thumbs small">${chat.images.map((im, i) => `<div class="thumb ${im.parts ? '' : 'pdf'}">${!im.parts ? `<span>${im.kind === 'xls' ? '📊' : '📄'}</span><small>${esc(im.name)}</small>` : `<img src="${im.preview}" alt="">`}<button data-act="aid-rm-img" data-i="${i}">×</button></div>`).join('')}</div>` : ''}
+  ${chat.adding ? `<p class="t2 prep">⏳ ${t('aiPreparing')}</p>` : ''}
   <div class="composer">
     <label class="icon-btn round attach" aria-label="${t('aiAddShot')}">${ICONS.image}<input type="file" accept="image/*" multiple data-act="aid-img" hidden></label>
     <label class="icon-btn round attach pdf-btn" aria-label="${t('aiAddPdf')}" title="${t('aiAddPdf')}">${ICONS.doc}<input type="file" accept="application/pdf,.pdf,.xlsx,.xls,.xlsm,.ods,.csv,.docx,.txt,application/vnd.openxmlformats-officedocument.spreadsheetml.sheet,application/vnd.ms-excel,text/csv,application/vnd.openxmlformats-officedocument.wordprocessingml.document" multiple data-act="aid-img" hidden></label>
     <textarea rows="1" data-act="aid-text" data-focus="aid-text" placeholder="${t('aiAsk')}…">${esc(chat.text)}</textarea>
-    <button class="send" data-act="aid-send" ${chat.busy ? 'disabled' : ''} aria-label="send">↑</button>
+    <button class="send" data-act="aid-send" ${chat.busy ? 'disabled' : ''} aria-label="send">${chat.adding ? '<span class="spin"></span>' : '↑'}</button>
   </div>`;
 }
 
@@ -671,9 +723,9 @@ onChangeAct('aid-img', (el) => addImages([...el.files]));
 onChangeAct('aid-field', (el) => {
   const dr = draftOf(el.dataset.k);
   const f = el.dataset.f;
-  dr[f] = f === 'amount' ? parseFloat(el.value) || 0 : el.value;
+  dr[f] = f === 'amount' ? readAmount(el.value) || 0 : f === 'date' ? readDate(el.value) : el.value;
   if (f === 'type') dr.category = cats(dr.type)[0].key;
-  if (['type', 'amount', 'currency', 'date'].includes(f)) dr.dup = isDuplicate(dr);
+  if (['type', 'amount', 'currency', 'date', 'category', 'tag'].includes(f)) markDup(dr);
   refreshPages();
 });
 onInput('aid-text', (el) => {

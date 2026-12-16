@@ -421,6 +421,8 @@ body.login { background: linear-gradient(170deg, #efe4fb 0%, #fde8ef 45%, var(--
 .send { width: 44px; height: 44px; border-radius: 50%; background: var(--accent); color: #fff; font-size: 22px; font-weight: 700; flex: none; }
 .spinner { width: 20px; height: 20px; border: 3px solid var(--accent-soft); border-top-color: var(--accent); border-radius: 50%; animation: spin .8s linear infinite; display: inline-block; vertical-align: middle; }
 @keyframes spin { to { transform: rotate(360deg); } }
+.send .spin { width: 18px; height: 18px; border: 2.5px solid rgba(255,255,255,.4); border-top-color: #fff; border-radius: 50%; animation: spin .8s linear infinite; display: inline-block; vertical-align: middle; }
+.prep { margin: 0 0 6px; font-size: 13px; }
 
 /* ---------- lock ---------- */
 #lock { position: fixed; inset: 0; z-index: 100; background: var(--bg); display: grid; place-items: center; padding: var(--safe-t) 20px var(--safe-b); }
