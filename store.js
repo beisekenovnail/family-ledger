@@ -607,6 +607,10 @@ export async function askAI(payload) {
     const slow = /timeout/i.test(`${error.context?.name} ${error.context?.message} ${error.message}`);
     throw Object.assign(new Error(slow ? 'timeout' : 'offline'), { code: slow ? 'timeout' : 'offline' });
   }
+  // the service gave up (too long or overloaded): a plain "try again", not an error dump
+  const st = error?.context?.status;
+  if ([502, 503, 504, 529, 546].includes(st)) throw Object.assign(new Error('busy'), { code: st === 546 || st === 504 ? 'long' : 'busy' });
+  if (st === 429) throw Object.assign(new Error('busy'), { code: 'busy' });
   if (error) {
     let msg = error.message;
     try {

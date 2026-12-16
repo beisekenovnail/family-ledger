@@ -11,6 +11,7 @@ import {
   state, data, cats, cat, catIcon, esc, money, uuid, nowStr, toast, on, onChangeAct, onInput,
   openPage, refreshPages, closePage, topPage, mainCur, ICONS, orig,
 } from './util.js';
+import { fileToText, isSheet, isWord, isText } from './docread.js';
 
 let chat = null; // { msgs: [{role, content}], view: [...], busy, images }
 
@@ -132,8 +133,10 @@ function isDuplicate(dr) {
 function toDrafts(entries) {
   const okCur = (c) => (CURRENCIES.includes(c) ? c : 'USD');
   return (Array.isArray(entries) ? entries : [])
-    .filter((e) => e && typeof e.amount === 'number' && e.amount > 0 && e.amount < 1e9)
-    .slice(0, 100)
+    .map((e) => (e && typeof e.amount !== 'number' ? { ...e, amount: Number(String(e.amount ?? '').replace(/[^\d.,-]/g, '').replace(',', '.')) } : e))
+    .filter((e) => e && Number.isFinite(e.amount) && Math.abs(e.amount) > 0 && Math.abs(e.amount) < 1e9)
+    .map((e) => ({ ...e, amount: Math.abs(e.amount) }))
+    .slice(0, 200)
     .map((e) => {
       const type = e.type === 'income' ? 'income' : 'expense';
       const valid = cats(type, { all: true }).some((c) => c.key === e.category);
@@ -221,12 +224,21 @@ async function send() {
     ...chat.images.flatMap((im) =>
       im.pdf
         ? [{ type: 'document', source: { type: 'base64', media_type: 'application/pdf', data: im.pdf } }]
-        : im.parts.map((data) => ({ type: 'image', source: { type: 'base64', media_type: 'image/jpeg', data } })),
+        : im.text
+          ? [{ type: 'document', source: { type: 'text', media_type: 'text/plain', data: im.text }, title: im.name }]
+          : im.parts.map((data) => ({ type: 'image', source: { type: 'base64', media_type: 'image/jpeg', data } })),
     ),
     ...(text ? [{ type: 'text', text }] : [{ type: 'text', text: '(see the attached screenshots / files)' }]),
   ];
   chat.view = chat.view.filter((m) => !m.retry); // a new message replaces the "try again" offer
-  chat.view.push({ who: 'me', text, images: chat.images.filter((im) => !im.pdf).map((im) => im.preview), files: chat.images.filter((im) => im.pdf).map((im) => im.name) });
+  chat.view.push({ who: 'me', text, images: chat.images.filter((im) => im.preview).map((im) => im.preview), files: chat.images.filter((im) => !im.preview).map((im) => im.name) });
+  const hasFiles = (m) => m.role === 'user' && m.content.some((b) => b.type === 'image' || b.type === 'document');
+  if (chat.recover || (chat.images.length && chat.msgs.some(hasFiles))) {
+    // keep only a question still waiting for its answer
+    const lastQ = chat.msgs[chat.msgs.length - 1];
+    chat.msgs = lastQ?.role === 'user' && !lastQ.content.some((b) => b.type === 'tool_result') ? [lastQ] : [];
+    chat.recover = false;
+  }
   // If the last message got no answer (no internet), this one joins it, so nothing is lost.
   const last = chat.msgs[chat.msgs.length - 1];
   if (last?.role === 'user') last.content.push(...content);
@@ -307,7 +319,9 @@ async function run() {
   } catch (e) {
     if (gen !== chat.gen) return;
     const net = e.code === 'offline' || e.code === 'timeout';
-    const text = e.code === 'offline' ? t('aiOffline') : e.code === 'timeout' ? t('aiTimeout') : e.message ? '⚠️ ' + e.message : '';
+    if (!net && e.message) chat.recover = true; // "Try again" then sends only the last question
+    const text = e.code === 'offline' ? t('aiOffline') : e.code === 'timeout' ? t('aiTimeout') : e.code === 'busy' ? t('aiBusy') : e.code === 'long' ? t('aiLong')
+      : e.message ? `⚠️ ${t('aiFailed')} (${String(e.message).slice(0, 90)})` : '';
     // The conversation is kept as it is (the question stays): "Try again" resends it.
     if (text) chat.view.push({ who: 'ai', text, error: true, retry: true, net });
   } finally {
@@ -376,7 +390,7 @@ const scrollDown = () => requestAnimationFrame(() => {
 
 // A long phone screenshot (a bank app's list) shrunk to one image makes the text too small to read,
 // so tall images are cut into overlapping pieces that keep the text sharp. PDFs are sent as they are.
-const MAX_PARTS = 24;
+const MAX_PARTS = 44; // about 10–15 phone screenshots, or a few long ones
 const MAX_PDF = 8e6;
 async function sliceImage(file) {
   const img = await createImageBitmap(file);
@@ -395,7 +409,7 @@ async function sliceImage(file) {
     c.width = w;
     c.height = ph;
     c.getContext('2d').drawImage(img, 0, -top / k, img.width, ph / k, 0, 0, w, ph);
-    parts.push(c.toDataURL('image/jpeg', 0.86).split(',')[1]);
+    parts.push(c.toDataURL('image/jpeg', 0.8).split(',')[1]);
   }
   const prev = document.createElement('canvas');
   const pw = 160;
@@ -405,14 +419,29 @@ async function sliceImage(file) {
   img.close?.();
   return { parts, preview: prev.toDataURL('image/jpeg', 0.7) };
 }
-const partsUsed = () => chat.images.reduce((n, im) => n + (im.pdf ? 0 : im.parts.length), 0);
+const partsUsed = () => chat.images.reduce((n, im) => n + (im.parts?.length || 0), 0);
+const docsUsed = () => chat.images.filter((im) => !im.parts).length;
 async function addImages(files) {
-  for (const f of files.slice(0, 8 - chat.images.length)) {
+  for (const f of files.slice(0, 15 - chat.images.length)) {
     try {
       if (f.type === 'application/pdf' || /\.pdf$/i.test(f.name)) {
         if (f.size > MAX_PDF) throw new Error(t('aiPdfTooBig'));
         const url = await blobToDataURL(f);
+        if (docsUsed() >= 5) throw new Error(t('aiTooMany'));
         chat.images.push({ pdf: url.split(',')[1], name: f.name || 'PDF' });
+        continue;
+      }
+      if (isSheet(f) || isWord(f) || isText(f)) {
+        // Excel / Word / text: read here into plain text (the AI gets the table as CSV)
+        if (f.size > 15e6) throw new Error(t('aiPdfTooBig'));
+        if (docsUsed() >= 5) throw new Error(t('aiTooMany'));
+        let text;
+        try {
+          text = await fileToText(f);
+        } catch (e) {
+          throw new Error(`${t('aiFileUnreadable')}: ${f.name}`);
+        }
+        chat.images.push({ text, name: f.name, kind: isSheet(f) ? 'xls' : 'doc' });
         continue;
       }
       let im;
@@ -496,7 +525,7 @@ function render() {
   const items = chat.view
     .map((m, vi) => {
       if (m.who === 'me')
-        return `<div class="bubble me">${m.images?.length ? `<div class="b-imgs">${m.images.map((p) => `<img src="${p}" alt="">`).join('')}</div>` : ''}${m.files?.length ? `<div class="b-files">${m.files.map((n) => `<span>📄 ${esc(n)}</span>`).join('')}</div>` : ''}${esc(m.text)}</div>`;
+        return `<div class="bubble me">${m.images?.length ? `<div class="b-imgs">${m.images.map((p) => `<img src="${p}" alt="">`).join('')}</div>` : ''}${m.files?.length ? `<div class="b-files">${m.files.map((n) => `<span>${/\.(xlsx|xlsm|xls|ods|csv)$/i.test(n) ? '📊' : '📄'} ${esc(n)}</span>`).join('')}</div>` : ''}${esc(m.text)}</div>`;
       const pending = m.drafts ? m.drafts.filter((d) => d.on && !d.saved).length : 0;
       return `<div class="bubble ai ${m.error ? 'err' : ''}">${m.text ? esc(m.text).replace(/\n/g, '<br>') : ''}
         ${m.retry && vi === chat.view.length - 1 && !chat.busy ? `<button class="mini" data-act="aid-retry">↻ ${t('retry')}</button>` : ''}
@@ -513,9 +542,10 @@ function render() {
 
 function footer() {
   if (!S.CLOUD && !window.__mockAI) return `<p class="t2 center">${t('aiLocal')}</p>`;
-  return `${chat.images.length ? `<div class="thumbs small">${chat.images.map((im, i) => `<div class="thumb ${im.pdf ? 'pdf' : ''}">${im.pdf ? `<span>📄</span><small>${esc(im.name)}</small>` : `<img src="${im.preview}" alt="">`}<button data-act="aid-rm-img" data-i="${i}">×</button></div>`).join('')}</div>` : ''}
+  return `${chat.images.length ? `<div class="thumbs small">${chat.images.map((im, i) => `<div class="thumb ${im.parts ? '' : 'pdf'}">${!im.parts ? `<span>${im.kind === 'xls' ? '📊' : '📄'}</span><small>${esc(im.name)}</small>` : `<img src="${im.preview}" alt="">`}<button data-act="aid-rm-img" data-i="${i}">×</button></div>`).join('')}</div>` : ''}
   <div class="composer">
-    <label class="icon-btn round attach" aria-label="${t('aiAddShot')}">${ICONS.image}<input type="file" accept="image/*,application/pdf,.pdf" multiple data-act="aid-img" hidden></label>
+    <label class="icon-btn round attach" aria-label="${t('aiAddShot')}">${ICONS.image}<input type="file" accept="image/*" multiple data-act="aid-img" hidden></label>
+    <label class="icon-btn round attach pdf-btn" aria-label="${t('aiAddPdf')}" title="${t('aiAddPdf')}">${ICONS.doc}<input type="file" accept="application/pdf,.pdf,.xlsx,.xls,.xlsm,.ods,.csv,.docx,.txt,application/vnd.openxmlformats-officedocument.spreadsheetml.sheet,application/vnd.ms-excel,text/csv,application/vnd.openxmlformats-officedocument.wordprocessingml.document" multiple data-act="aid-img" hidden></label>
     <textarea rows="1" data-act="aid-text" data-focus="aid-text" placeholder="${t('aiAsk')}…">${esc(chat.text)}</textarea>
     <button class="send" data-act="aid-send" ${chat.busy ? 'disabled' : ''} aria-label="send">↑</button>
   </div>`;
@@ -543,6 +573,16 @@ on('ai', () => openAI());
 on('aid-send', () => send());
 on('aid-retry', () => {
   chat.view = chat.view.filter((m) => !m.retry);
+  if (chat.recover) {
+    // start clean from the last question the user asked (with its screenshots), the rest is dropped
+    let i = chat.msgs.length - 1;
+    while (i >= 0 && !(chat.msgs[i].role === 'user' && chat.msgs[i].content.some((b) => b.type !== 'tool_result'))) i--;
+    if (i >= 0) {
+      const q = chat.msgs[i];
+      chat.msgs = [{ role: 'user', content: q.content.filter((b) => b.type !== 'tool_result') }];
+    }
+    chat.recover = false;
+  }
   run();
 });
 on('aid-cancel', () => {
