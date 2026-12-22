@@ -518,35 +518,91 @@ const scrollDown = () => requestAnimationFrame(() => {
 // so tall images are cut into overlapping pieces that keep the text sharp. PDFs are sent as they are.
 const MAX_PARTS = 44; // about 10–15 phone screenshots, or a few long ones
 const MAX_PDF = 8e6;
-async function sliceImage(file) {
-  const img = await createImageBitmap(file);
-  const w = Math.min(img.width, 1200);
-  const k = w / img.width;
-  const h = Math.round(img.height * k);
+// Pictures are decoded with an <img> (the most reliable way on iPhone, it also turns rotated photos
+// upright); every piece is drawn with the plain "draw the whole picture, shifted" call and checked:
+// on some iPhones a picture drawn the other way came out empty (the AI saw an all-white image).
+function loadImgEl(file) {
+  return new Promise((res, rej) => {
+    const url = URL.createObjectURL(file);
+    const im = new Image();
+    im.onload = () => (im.decode ? im.decode().catch(() => {}) : Promise.resolve()).then(() => res(im));
+    im.onerror = () => rej(new Error('image'));
+    im.src = url;
+    setTimeout(() => URL.revokeObjectURL(url), 60000);
+  });
+}
+const dims = (src) => [src.naturalWidth || src.width, src.naturalHeight || src.height];
+// true when a drawn canvas is one flat colour (an empty picture)
+function isBlank(c) {
+  const t = document.createElement('canvas');
+  t.width = t.height = 128;
+  const g = t.getContext('2d', { willReadFrequently: true });
+  g.drawImage(c, 0, 0, 128, 128);
+  const d = g.getImageData(0, 0, 128, 128).data;
+  let lo = 255, hi = 0;
+  for (let i = 0; i < d.length; i += 4) {
+    const v = (d[i] * 3 + d[i + 1] * 6 + d[i + 2]) / 10;
+    if (v < lo) lo = v;
+    if (v > hi) hi = v;
+  }
+  t.width = t.height = 0;
+  return hi - lo < 10;
+}
+function drawPiece(src, w, h, top, ph) {
+  const c = document.createElement('canvas');
+  c.width = w;
+  c.height = ph;
+  const g = c.getContext('2d');
+  g.fillStyle = '#fff'; // never a black (empty) area in a piece
+  g.fillRect(0, 0, w, ph);
+  g.drawImage(src, 0, -top, w, h); // the whole picture, shifted up: the canvas keeps only this piece
+  return c;
+}
+export async function sliceImage(file, opts = {}) {
+  const sources = [];
+  try {
+    if (!opts.noImg) sources.push(await loadImgEl(file));
+  } catch {}
+  try {
+    if (!opts.noBitmap) sources.push(await createImageBitmap(file));
+  } catch {}
+  if (!sources.length) throw new Error('image');
+  const [iw, ih] = dims(sources[0]);
+  const w = Math.min(iw, 1200);
+  const k = w / iw;
+  const h = Math.round(ih * k);
   const piece = Math.min(Math.round(w * 1.4), 1600);
   const overlap = 90;
   const tops = [];
   if (h <= Math.min(w * 1.9, 1900)) tops.push(0);
   else for (let y = 0; y < h - overlap; y += piece - overlap) tops.push(Math.min(y, Math.max(0, h - piece)));
   const parts = [];
+  let blank = 0;
   for (const top of [...new Set(tops)]) {
     const ph = tops.length === 1 ? h : Math.min(piece, h - top);
-    const c = document.createElement('canvas');
-    c.width = w;
-    c.height = ph;
-    const g = c.getContext('2d');
-    g.fillStyle = '#fff'; // never a black (empty) area in a piece
-    g.fillRect(0, 0, w, ph);
-    g.drawImage(img, 0, top / k, img.width, ph / k, 0, 0, w, ph); // source rectangle: this piece of the screenshot
-    parts.push(c.toDataURL('image/jpeg', 0.8).split(',')[1]);
+    let c = null;
+    for (const src of sources) {
+      c = drawPiece(src, w, h, top, ph);
+      if (!isBlank(c)) break;
+      c.width = c.height = 0;
+      c = null;
+    }
+    if (!c) {
+      blank++; // an empty strip (or a picture that would not draw): not sent
+      continue;
+    }
+    parts.push(c.toDataURL('image/jpeg', 0.82).split(',')[1]);
+    c.width = c.height = 0; // free the memory at once (iPhones limit it)
   }
+  if (!parts.length) throw Object.assign(new Error('blank'), { blank: true });
   const prev = document.createElement('canvas');
-  const pw = 160;
-  prev.width = pw;
-  prev.height = Math.round((img.height / img.width) * pw);
-  prev.getContext('2d').drawImage(img, 0, 0, prev.width, prev.height);
-  img.close?.();
-  return { parts, preview: prev.toDataURL('image/jpeg', 0.7) };
+  prev.width = 160;
+  prev.height = Math.round((ih / iw) * 160);
+  prev.getContext('2d').drawImage(sources[0], 0, 0, prev.width, prev.height);
+  const preview = prev.toDataURL('image/jpeg', 0.7);
+  prev.width = prev.height = 0;
+  for (const src of sources) src.close?.();
+  return { parts, preview, blank };
 }
 const partsUsed = () => chat.images.reduce((n, im) => n + (im.parts?.length || 0), 0);
 const docsUsed = () => chat.images.filter((im) => !im.parts).length;
@@ -589,7 +645,8 @@ async function readFiles(files) {
       let im;
       try {
         im = await sliceImage(f);
-      } catch {
+      } catch (e) {
+        if (e.blank) throw new Error(`${t('aiImgBlank')}${f.name ? ': ' + f.name : ''}`);
         // HEIC or a format the browser can't draw: fall back to the plain compressor
         const url = await blobToDataURL(await S.compressImage(f, 1600));
         im = { parts: [url.split(',')[1]], preview: url };
