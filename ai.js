@@ -604,60 +604,76 @@ export async function sliceImage(file, opts = {}) {
   for (const src of sources) src.close?.();
   return { parts, preview, blank };
 }
-const partsUsed = () => chat.images.reduce((n, im) => n + (im.parts?.length || 0), 0);
-const docsUsed = () => chat.images.filter((im) => !im.parts).length;
 const MAX_BYTES = 22e6; // the AI service takes up to 32 MB per request
-const bytesUsed = () => chat.images.reduce((n, im) => n + (im.parts || []).reduce((a, p) => a + p.length, 0) + (im.pdf?.length || 0) + (im.text?.length || 0) * 3, 0);
 // Sending waits until every picked picture is ready, so none of them slips into the next message.
+// Each picked file shows a grey "Preparing…" tile at once, which turns into its thumbnail when ready.
+let waitSeq = 0;
 function addImages(files) {
-  const job = (chat.adding || Promise.resolve()).then(() => readFiles(files));
-  chat.adding = job;
+  const c = chat;
+  c.waiting ||= [];
+  files = files.slice(0, Math.max(0, 15 - c.images.length - c.waiting.length));
+  if (!files.length) return Promise.resolve();
+  const tiles = files.map((f) => ({ id: ++waitSeq, name: f.name || '', img: !isDoc(f) }));
+  c.waiting.push(...tiles);
+  const job = (c.adding || Promise.resolve()).then(() => readFiles(c, files, tiles));
+  c.adding = job;
   job.finally(() => {
-    if (chat.adding === job) chat.adding = null;
+    if (c.adding === job) c.adding = null;
     refreshPages();
   });
   refreshPages();
   return job;
 }
-async function readFiles(files) {
-  for (const f of files.slice(0, 15 - chat.images.length)) {
+const isPdf = (f) => f.type === 'application/pdf' || /\.pdf$/i.test(f.name);
+const isDoc = (f) => isPdf(f) || isSheet(f) || isWord(f) || isText(f);
+async function readFiles(c, files, tiles) {
+  for (let i = 0; i < files.length; i++) {
+    const tile = tiles[i];
+    if (!c.waiting.includes(tile)) continue; // removed with × before its turn
     try {
-      if (f.type === 'application/pdf' || /\.pdf$/i.test(f.name)) {
-        if (f.size > MAX_PDF) throw new Error(t('aiPdfTooBig'));
-        const url = await blobToDataURL(f);
-        if (docsUsed() >= 5 || bytesUsed() + url.length > MAX_BYTES) throw new Error(t('aiTooMany'));
-        chat.images.push({ pdf: url.split(',')[1], name: f.name || 'PDF' });
-        continue;
-      }
-      if (isSheet(f) || isWord(f) || isText(f)) {
-        // Excel / Word / text: read here into plain text (the AI gets the table as CSV)
-        if (f.size > 15e6) throw new Error(t('aiPdfTooBig'));
-        if (docsUsed() >= 5) throw new Error(t('aiTooMany'));
-        let text;
-        try {
-          text = await fileToText(f);
-        } catch (e) {
-          throw new Error(`${t('aiFileUnreadable')}: ${f.name}`);
-        }
-        chat.images.push({ text, name: f.name, kind: isSheet(f) ? 'xls' : 'doc' });
-        continue;
-      }
-      let im;
-      try {
-        im = await sliceImage(f);
-      } catch (e) {
-        if (e.blank) throw new Error(`${t('aiImgBlank')}${f.name ? ': ' + f.name : ''}`);
-        // HEIC or a format the browser can't draw: fall back to the plain compressor
-        const url = await blobToDataURL(await S.compressImage(f, 1600));
-        im = { parts: [url.split(',')[1]], preview: url };
-      }
-      if (partsUsed() + im.parts.length > MAX_PARTS || bytesUsed() + im.parts.reduce((a, p) => a + p.length, 0) > MAX_BYTES) throw new Error(t('aiTooMany'));
-      chat.images.push(im);
+      const item = await readOne(c, files[i]);
+      if (c.waiting.includes(tile)) c.images.push(item); // not removed while it was being prepared
     } catch (e) {
-      toast('⚠️ ' + (e.message || e));
+      if (c.waiting.includes(tile)) toast('⚠️ ' + (e.message || e));
+    } finally {
+      c.waiting = c.waiting.filter((w) => w !== tile);
+      refreshPages(); // tiles turn into thumbnails one by one
     }
   }
-  refreshPages();
+}
+async function readOne(c, f) {
+  const docs = () => c.images.filter((im) => !im.parts).length;
+  const bytes = () => c.images.reduce((n, im) => n + (im.parts || []).reduce((a, p) => a + p.length, 0) + (im.pdf?.length || 0) + (im.text?.length || 0) * 3, 0);
+  if (isPdf(f)) {
+    if (f.size > MAX_PDF) throw new Error(t('aiPdfTooBig'));
+    const url = await blobToDataURL(f);
+    if (docs() >= 5 || bytes() + url.length > MAX_BYTES) throw new Error(t('aiTooMany'));
+    return { pdf: url.split(',')[1], name: f.name || 'PDF' };
+  }
+  if (isSheet(f) || isWord(f) || isText(f)) {
+    // Excel / Word / text: read here into plain text (the AI gets the table as CSV)
+    if (f.size > 15e6) throw new Error(t('aiPdfTooBig'));
+    if (docs() >= 5) throw new Error(t('aiTooMany'));
+    let text;
+    try {
+      text = await fileToText(f);
+    } catch (e) {
+      throw new Error(`${t('aiFileUnreadable')}: ${f.name}`);
+    }
+    return { text, name: f.name, kind: isSheet(f) ? 'xls' : 'doc' };
+  }
+  let im;
+  try {
+    im = await sliceImage(f);
+  } catch (e) {
+    if (e.blank) throw new Error(`${t('aiImgBlank')}${f.name ? ': ' + f.name : ''}`);
+    // HEIC or a format the browser can't draw: fall back to the plain compressor
+    const url = await blobToDataURL(await S.compressImage(f, 1600));
+    im = { parts: [url.split(',')[1]], preview: url };
+  }
+  const parts = c.images.reduce((n, x) => n + (x.parts?.length || 0), 0);
+  if (parts + im.parts.length > MAX_PARTS || bytes() + im.parts.reduce((a, p) => a + p.length, 0) > MAX_BYTES) throw new Error(t('aiTooMany'));
+  return im;
 }
 
 // ---------- rendering ----------
@@ -743,13 +759,15 @@ function render() {
 
 function footer() {
   if (!S.CLOUD && !window.__mockAI) return `<p class="t2 center">${t('aiLocal')}</p>`;
-  return `${chat.images.length ? `<div class="thumbs small">${chat.images.map((im, i) => `<div class="thumb ${im.parts ? '' : 'pdf'}">${!im.parts ? `<span>${im.kind === 'xls' ? '📊' : '📄'}</span><small>${esc(im.name)}</small>` : `<img src="${im.preview}" alt="">`}<button data-act="aid-rm-img" data-i="${i}">×</button></div>`).join('')}</div>` : ''}
-  ${chat.adding ? `<p class="t2 prep">⏳ ${t('aiPreparing')}</p>` : ''}
+  const wait = chat.waiting || [];
+  return `${chat.images.length || wait.length ? `<div class="thumbs small">${chat.images.map((im, i) => `<div class="thumb ${im.parts ? '' : 'pdf'}">${!im.parts ? `<span>${im.kind === 'xls' ? '📊' : '📄'}</span><small>${esc(im.name)}</small>` : `<img src="${im.preview}" alt="">`}<button data-act="aid-rm-img" data-i="${i}">×</button></div>`).join('')}${wait
+    .map((w) => `<div class="thumb wait" role="status"><span class="spin"></span><small>${w.img ? t('aiPrepPhoto') : esc(w.name)}</small><button data-act="aid-rm-wait" data-id="${w.id}" aria-label="${t('cancel')}">×</button></div>`)
+    .join('')}</div>` : ''}
   <div class="composer">
     <label class="icon-btn round attach" aria-label="${t('aiAddShot')}">${ICONS.image}<input type="file" accept="image/*" multiple data-act="aid-img" hidden></label>
     <label class="icon-btn round attach pdf-btn" aria-label="${t('aiAddPdf')}" title="${t('aiAddPdf')}">${ICONS.doc}<input type="file" accept="application/pdf,.pdf,.xlsx,.xls,.xlsm,.ods,.csv,.docx,.txt,application/vnd.openxmlformats-officedocument.spreadsheetml.sheet,application/vnd.ms-excel,text/csv,application/vnd.openxmlformats-officedocument.wordprocessingml.document" multiple data-act="aid-img" hidden></label>
     <textarea rows="1" data-act="aid-text" data-focus="aid-text" placeholder="${t('aiAsk')}…">${esc(chat.text)}</textarea>
-    <button class="send" data-act="aid-send" ${chat.busy ? 'disabled' : ''} aria-label="send">${chat.adding ? '<span class="spin"></span>' : '↑'}</button>
+    <button class="send" data-act="aid-send" ${chat.busy ? 'disabled' : ''} aria-label="${chat.adding ? t('aiPreparing') : 'send'}">${chat.adding ? '<span class="spin"></span>' : '↑'}</button>
   </div>`;
 }
 
@@ -798,6 +816,7 @@ on('aid-new', () => {
   refreshPages();
 });
 on('aid-rm-img', (d) => (chat.images.splice(Number(d.i), 1), refreshPages()));
+on('aid-rm-wait', (d) => ((chat.waiting = (chat.waiting || []).filter((w) => w.id !== Number(d.id))), refreshPages()));
 on('aid-toggle', (d) => {
   const dr = draftOf(d.k);
   dr.on = !dr.on;

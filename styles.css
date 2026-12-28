@@ -530,6 +530,10 @@ body.login { background: linear-gradient(170deg, #efe4fb 0%, #fde8ef 45%, var(--
 .goal-plus { min-height: 36px; padding: 6px 12px; font-size: 18px; color: var(--accent-text); }
 .thumb.pdf { display: flex; flex-direction: column; align-items: flex-start; justify-content: flex-start; gap: 2px; padding: 4px 6px; }
 .thumbs.small .thumb.pdf { width: 104px; }
+.thumb.wait { display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 6px; padding: 4px 6px; border: 1px dashed var(--line, rgba(127,127,127,.35)); }
+.thumbs.small .thumb.wait { width: 104px; }
+.thumb.wait .spin { width: 16px; height: 16px; border: 2px solid rgba(127,127,127,.3); border-top-color: var(--accent); border-radius: 50%; animation: spin .8s linear infinite; flex: none; }
+.thumb.wait small { font-size: 10px; line-height: 1.2; color: var(--muted); text-align: center; max-width: 100%; word-break: break-word; display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; }
 .thumb.pdf span { font-size: 17px; line-height: 20px; }
 .thumb.pdf small { font-size: 10px; line-height: 1.2; color: var(--muted); max-width: 100%; word-break: break-all; display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; }
 .b-files { display: flex; flex-direction: column; gap: 4px; margin-bottom: 6px; font-size: 13px; }
